@@ -270,11 +270,12 @@ export type FalVideoProviderOptions<TModel extends string> =
 
 /**
  * Provider options for TTS, excluding fields TanStack AI handles.
- * Use this for the `modelOptions` parameter in speech generation.
+ * Use this for the `modelOptions` parameter in speech generation. A model with
+ * both `text` and `prompt` keeps `prompt` here: it describes the voice.
  */
 export type FalSpeechProviderOptions<TModel extends string> = Omit<
   FalModelInput<TModel>,
-  'prompt' | 'text'
+  'text' extends keyof FalModelInput<TModel> ? 'text' : 'prompt'
 >
 
 /**

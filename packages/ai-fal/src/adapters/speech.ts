@@ -10,15 +10,44 @@ import type { Result } from '@fal-ai/client'
 import type { TTSOptions, TTSResult } from '@tanstack/ai'
 import type { FalAdapterConfig } from '../utils/client'
 import type { FalClient } from '../client/index'
-import type { FalModel, FalModelInput, FalModelOutput } from '../model-meta'
+import type {
+  FalModel,
+  FalModelInput,
+  FalModelOutput,
+  FalSpeechProviderOptions,
+} from '../model-meta'
 
-/**
- * Provider options for TTS, excluding fields TanStack AI handles.
- */
-export type FalSpeechProviderOptions<TModel extends string> = Omit<
-  FalModelInput<TModel>,
-  'prompt' | 'text'
->
+/** Models that take the speech as `text` and describe the voice in `prompt`. */
+const VOICE_PROMPT_MODEL = /^fal-ai\/(?:maya|qwen-3-tts)(?:\/|$)/
+
+/** Models that take the voice and the speed inside `voice_setting`. */
+const VOICE_SETTING_MODEL = /^fal-ai\/minimax\/(?:preview\/)?speech-/
+
+/** The voice and the speed, in the input fields of the model. */
+function voiceFields(
+  model: string,
+  voice: string | undefined,
+  speed: number | undefined,
+  modelOptions: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  if (model === 'fal-ai/kling-video/v1/tts') {
+    return {
+      ...(voice ? { voice_id: voice } : {}),
+      ...(speed ? { voice_speed: speed } : {}),
+    }
+  }
+  if (VOICE_SETTING_MODEL.test(model) && (voice || speed)) {
+    const setting = modelOptions?.voice_setting
+    return {
+      voice_setting: {
+        ...(typeof setting === 'object' ? setting : {}),
+        ...(voice ? { voice_id: voice } : {}),
+        ...(speed ? { speed } : {}),
+      },
+    }
+  }
+  return { ...(voice ? { voice } : {}), ...(speed ? { speed } : {}) }
+}
 
 /**
  * fal.ai text-to-speech adapter.
@@ -90,10 +119,14 @@ export class FalSpeechAdapter<TModel extends FalModel> extends BaseTTSAdapter<
     const input = {
       ...options.modelOptions,
       // Map text to both prompt and text fields (different models use different fields)
-      prompt: options.text,
+      ...(VOICE_PROMPT_MODEL.test(this.model) ? {} : { prompt: options.text }),
       text: options.text,
-      ...(options.voice ? { voice: options.voice } : {}),
-      ...(options.speed ? { speed: options.speed } : {}),
+      ...voiceFields(
+        this.model,
+        options.voice,
+        options.speed,
+        options.modelOptions,
+      ),
     } as FalModelInput<TModel>
     return input
   }

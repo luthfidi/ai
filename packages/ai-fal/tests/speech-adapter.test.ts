@@ -103,6 +103,85 @@ describe('Fal Speech Adapter', () => {
     expect(result.contentType).toBe('audio/wav')
   })
 
+  it('keeps modelOptions.prompt when the model takes text and prompt', async () => {
+    mockSubscribe.mockResolvedValueOnce(
+      createMockSpeechResponse('https://fal.media/files/speech.wav'),
+    )
+
+    await generateSpeech({
+      threadId: 'thread-1',
+      adapter: falSpeech('fal-ai/maya', { apiKey: 'test-key' }),
+      text: 'Hello, world!',
+      modelOptions: { prompt: 'A calm old man' },
+    })
+
+    expect(mockSubscribe.mock.calls[0]![1].input).toEqual({
+      prompt: 'A calm old man',
+      text: 'Hello, world!',
+    })
+  })
+
+  it('does not send the text as the style prompt of Qwen', async () => {
+    mockSubscribe.mockResolvedValueOnce(
+      createMockSpeechResponse('https://fal.media/files/speech.wav'),
+    )
+
+    await generateSpeech({
+      threadId: 'thread-1',
+      adapter: falSpeech('fal-ai/qwen-3-tts/text-to-speech/1.7b', {
+        apiKey: 'test-key',
+      }),
+      text: 'Hello, world!',
+    })
+
+    expect(mockSubscribe.mock.calls[0]![1].input).toEqual({
+      text: 'Hello, world!',
+    })
+  })
+
+  it('puts voice and speed in the voice_setting of MiniMax', async () => {
+    mockSubscribe.mockResolvedValueOnce(
+      createMockSpeechResponse('https://fal.media/files/speech.mp3'),
+    )
+
+    await generateSpeech({
+      threadId: 'thread-1',
+      adapter: falSpeech('fal-ai/minimax/speech-2.8-hd', {
+        apiKey: 'test-key',
+      }),
+      text: 'Hello, world!',
+      voice: 'Calm_Woman',
+      speed: 1.2,
+      modelOptions: { voice_setting: { pitch: 2 } },
+    })
+
+    expect(mockSubscribe.mock.calls[0]![1].input).toEqual({
+      prompt: 'Hello, world!',
+      text: 'Hello, world!',
+      voice_setting: { pitch: 2, voice_id: 'Calm_Woman', speed: 1.2 },
+    })
+  })
+
+  it('puts voice and speed in the fields of Kling', async () => {
+    mockSubscribe.mockResolvedValueOnce(
+      createMockSpeechResponse('https://fal.media/files/speech.mp3'),
+    )
+
+    await generateSpeech({
+      threadId: 'thread-1',
+      adapter: falSpeech('fal-ai/kling-video/v1/tts', { apiKey: 'test-key' }),
+      text: 'Hello, world!',
+      voice: 'oversea_male1',
+      speed: 1.2,
+    })
+
+    expect(mockSubscribe.mock.calls[0]![1].input).toMatchObject({
+      text: 'Hello, world!',
+      voice_id: 'oversea_male1',
+      voice_speed: 1.2,
+    })
+  })
+
   it('passes voice and speed options', async () => {
     mockSubscribe.mockResolvedValueOnce(
       createMockSpeechResponse('https://fal.media/files/speech.wav'),

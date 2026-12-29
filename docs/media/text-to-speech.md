@@ -290,7 +290,7 @@ const result = await generateSpeech({
 console.log(result.format) // for example "wav"
 ```
 
-The fal adapter puts the top-level `voice` and `speed` into the model input. Use `modelOptions` only for keys of that one model:
+The fal adapter puts the top-level `voice` and `speed` into the model input. Use `modelOptions` only for keys of that one model. For example, `modelOptions.prompt` describes the voice for `fal-ai/maya` and the `fal-ai/qwen-3-tts` models:
 
 ```typescript
 import { generateSpeech } from '@tanstack/ai'
