@@ -127,6 +127,9 @@ async function createWebRTCConnection(
   // Current state
   let currentMode: RealtimeMode = 'idle'
   let currentMessageId: string | null = null
+  // The server sends the audio faster than it plays, so playback can go on
+  // after `response.done`.
+  let isPlaying = false
 
   // Helper to emit events (defined early so it can be used during setup)
   function emit<TEvent extends RealtimeEvent>(
@@ -188,6 +191,21 @@ async function createWebRTCConnection(
 
       case 'input_audio_buffer.committed':
         // Audio buffer committed for processing
+        break
+
+      case 'output_audio_buffer.started':
+        isPlaying = true
+        currentMode = 'speaking'
+        emit('mode_change', { mode: 'speaking' })
+        break
+
+      case 'output_audio_buffer.stopped':
+      case 'output_audio_buffer.cleared':
+        isPlaying = false
+        if (currentMode === 'speaking') {
+          currentMode = 'listening'
+          emit('mode_change', { mode: 'listening' })
+        }
         break
 
       case 'conversation.item.input_audio_transcription.completed': {
@@ -291,8 +309,10 @@ async function createWebRTCConnection(
           | Array<Record<string, unknown>>
           | undefined
 
-        currentMode = 'listening'
-        emit('mode_change', { mode: 'listening' })
+        if (!isPlaying) {
+          currentMode = 'listening'
+          emit('mode_change', { mode: 'listening' })
+        }
 
         // Emit message complete if we have a current message
         if (currentMessageId) {
@@ -438,6 +458,8 @@ async function createWebRTCConnection(
 
     interrupt() {
       sendEvent({ type: 'response.cancel' })
+      // The cancel stops the generation. This stops the audio that is left.
+      sendEvent({ type: 'output_audio_buffer.clear' })
       currentMode = 'listening'
       emit('mode_change', { mode: 'listening' })
       emit(
