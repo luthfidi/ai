@@ -64,6 +64,45 @@ const skillSandbox = defineSandbox({
   fileEvents: false,
 })
 
+test('claude-code forks a resumed session', async ({}, testInfo) => {
+  test.skip(process.platform === 'win32', 'The fake CLI uses a POSIX shebang')
+  const executable = testInfo.outputPath('fake-claude')
+  await mkdir(dirname(executable), { recursive: true })
+  await writeFile(
+    executable,
+    [
+      '#!/usr/bin/env node',
+      'process.stdin.resume()',
+      'process.stdin.on("end", () => {',
+      'const text = JSON.stringify(process.argv.slice(2))',
+      'console.log(JSON.stringify({ type: "assistant", message: { id: "argv", content: [{ type: "text", text }] }, parent_tool_use_id: null }))',
+      'console.log(JSON.stringify({ type: "result", subtype: "success", result: text, usage: { input_tokens: 1, output_tokens: 1 } }))',
+      '})',
+    ].join('\n') + '\n',
+    { mode: 0o700 },
+  )
+
+  const { text } = await chat({
+    threadId: 'fork-session',
+    adapter: claudeCodeText('haiku', {
+      claudeExecutable: executable,
+      extraArgs: [],
+      emitDiff: false,
+    }),
+    messages: [{ role: 'user', content: 'Continue' }],
+    modelOptions: { sessionId: 'sess-1', forkSession: true },
+    middleware: [withSandbox(sandbox)],
+    stream: false,
+  })
+
+  const args: Array<string> = JSON.parse(text)
+  expect(args.slice(args.indexOf('--resume')).slice(0, 3)).toEqual([
+    '--resume',
+    'sess-1',
+    '--fork-session',
+  ])
+})
+
 test('claude-code preserves a spaced executable path and explicit CLI arguments', async ({}, testInfo) => {
   test.skip(process.platform === 'win32', 'The fake CLI uses a POSIX shebang')
   const executable = testInfo.outputPath('fake claude')
