@@ -40,7 +40,8 @@ it where you use `honcho()`.
 
 **Scope fields:** session key = `{tenantId|_}__{threadId}`; peer id is
 `{tenantId}__{user}` when `tenantId` is set, otherwise `user` / `scope.userId`.
-`namespace` is ignored.
+`namespace` is ignored. In an id with characters that Honcho does not take (an email, for
+example), each of them becomes `_<hex code>_`.
 
 `recall` calls the user peer's dialectic `chat()` and injects the answer as the system
 prompt; Honcho exposes no LLM tools.

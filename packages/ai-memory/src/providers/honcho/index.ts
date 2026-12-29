@@ -75,6 +75,20 @@ function untilAborted<T>(
   })
 }
 
+/**
+ * Honcho takes only letters, numbers, `_`, and `-` in an id. An id with only
+ * those stays as it is. In any other id, such as an email address, every
+ * character outside `[a-zA-Z0-9-]` becomes `_<hex code>_`. That includes `_`,
+ * so two escaped ids are never the same.
+ */
+function toHonchoId(id: string): string {
+  if (/^[a-zA-Z0-9_-]+$/.test(id)) return id
+  return id.replace(
+    /[^a-zA-Z0-9-]/gu,
+    (char) => `_${char.codePointAt(0)?.toString(16)}_`,
+  )
+}
+
 const HONCHO_LINE_RE = /^\[(?<ts>[^\]]+)\]\s+(?<text>.+)$/
 
 /** Parse a Honcho `peer.representation()` text blob into flat fact rows. */
@@ -169,7 +183,7 @@ export function honcho(options: HonchoOptions = {}): MemoryAdapter {
   function sessionKeyFor(scope: MemoryScope): string {
     const tenant =
       scope.tenantId != null && scope.tenantId !== '' ? scope.tenantId : '_'
-    return `${tenant}__${scope.threadId}`
+    return toHonchoId(`${tenant}__${scope.threadId}`)
   }
 
   /**
@@ -179,9 +193,9 @@ export function honcho(options: HonchoOptions = {}): MemoryAdapter {
   function userIdFor(scope: MemoryScope): string {
     const user = options.user ?? scope.userId ?? 'demo-user'
     if (scope.tenantId != null && scope.tenantId !== '') {
-      return `${scope.tenantId}__${user}`
+      return toHonchoId(`${scope.tenantId}__${user}`)
     }
-    return user
+    return toHonchoId(user)
   }
 
   return {

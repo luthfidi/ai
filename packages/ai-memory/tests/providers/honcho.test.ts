@@ -11,9 +11,18 @@ import {
  * no mocking at all.
  */
 vi.mock('@honcho-ai/sdk', () => {
+  /** The rule of `PeerIdSchema` and `SessionIdSchema` in the real SDK. */
+  function assertId(id: string) {
+    if (!/^[a-zA-Z0-9_-]+$/.test(id)) {
+      throw new Error(
+        'ID may only contain letters, numbers, underscores, and hyphens',
+      )
+    }
+  }
   class Honcho {
     constructor(_opts: unknown) {}
     peer(id: string) {
+      assertId(id)
       return {
         id,
         message: (content: string) => ({ peer: id, content }),
@@ -27,10 +36,13 @@ vi.mock('@honcho-ai/sdk', () => {
       }
     }
     session(id: string) {
+      assertId(id)
       return {
         id,
         addMessages: async (messages: Array<unknown>) => ({
           added: messages.length,
+          session: id,
+          messages,
         }),
         messages: async () => [],
         summaries: async () => [],
@@ -99,6 +111,46 @@ describe('honcho factory', () => {
       'user lives in Berlin',
       'user likes hiking',
     ])
+  })
+})
+
+describe('honcho ids', () => {
+  const turn = { user: 'I live in Berlin', assistant: 'noted' }
+
+  it.each([
+    ['an email as user id', { threadId: 's1', userId: 'alice@example.com' }],
+    ['an Auth0 user id', { threadId: 's1', userId: 'auth0|507f1f77' }],
+    ['a thread id with colons', { threadId: 'chat:2026:1', userId: 'u1' }],
+    ['a domain as tenant id', { threadId: 's1', tenantId: 'acme.com' }],
+  ])('saves and recalls with %s', async (_name, scope) => {
+    const adapter = honcho()
+    const [receipt] = await adapter.save(scope, turn)
+    expect(receipt).toMatchObject({ ok: true })
+    const { systemPrompt } = await adapter.recall(scope, 'where do I live')
+    expect(systemPrompt).toBe('dialectic answer about: where do I live')
+  })
+
+  it('keeps an id that Honcho takes as it is', async () => {
+    const [receipt] = await honcho().save(
+      { threadId: 'thread-1', userId: 'user_2abc' },
+      turn,
+    )
+    expect(receipt?.raw).toMatchObject({
+      session: '___thread-1',
+      messages: [{ peer: 'user_2abc' }, { peer: 'assistant' }],
+    })
+  })
+
+  it('gives different ids to users that differ only in escaped characters', async () => {
+    const adapter = honcho()
+    const users = ['a@b.c', 'a.b@c', 'a_40_b.c', 'a@b@c']
+    const peers = new Set<unknown>()
+    for (const userId of users) {
+      const [receipt] = await adapter.save({ threadId: 's1', userId }, turn)
+      const raw = receipt?.raw as { messages: Array<{ peer: string }> }
+      peers.add(raw.messages[0]?.peer)
+    }
+    expect(peers.size).toBe(users.length)
   })
 })
 

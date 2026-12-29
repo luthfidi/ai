@@ -229,7 +229,7 @@ These adapters are published outside TanStack AI. They have the same `recall` an
 
 - **Hindsight** bank id: `{tenantId or _}__{user}__{threadId}`.
 - **mem0** requests send `user_id` and `run_id` (the `threadId`). They do not send `tenantId`.
-- **Honcho** session key: `{tenantId or _}__{threadId}`. The user peer id is `{tenantId}__{user}` when `tenantId` is set, and the bare user id when it is not.
+- **Honcho** session key: `{tenantId or _}__{threadId}`. The user peer id is `{tenantId}__{user}` when `tenantId` is set, and the bare user id when it is not. Honcho takes only letters, numbers, `_`, and `-` in an id. In an id with other characters, such as an email address, the adapter replaces each of them, and each `_`, with `_<hex code>_`. For example, `alice@example.com` becomes `alice_40_example_2e_com`.
 
 ### How `inMemory()` and `redis()` score
 
