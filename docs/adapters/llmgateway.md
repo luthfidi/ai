@@ -222,7 +222,7 @@ const stream = chat({
 
 It goes out as `reasoning_effort`. The types take the levels of that model from the LLM Gateway catalog. No model takes `budgetTokens`.
 
-Reasoning models stream their thinking as `reasoning_content` deltas. The adapter turns them into AG-UI `REASONING_*` events. See [Reasoning](../chat/reasoning).
+Reasoning models stream their thinking as `reasoning_content` deltas. The adapter turns them into AG-UI `REASONING_*` events, and sends the thinking back with the next request. See [Reasoning](../chat/reasoning).
 
 ### Models
 

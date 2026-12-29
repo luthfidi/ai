@@ -11,7 +11,7 @@ import {
   getLLMGatewayApiKeyFromEnv,
   withLLMGatewayDefaults,
 } from '../utils/client'
-import type { Modality } from '@tanstack/ai'
+import type { Modality, ModelMessage } from '@tanstack/ai'
 import type {
   LLMGatewayChatModelToolCapabilitiesByName,
   LLMGatewayModelId,
@@ -107,6 +107,25 @@ export class LLMGatewayTextAdapter<
 
   protected override modelReasoning(model: string) {
     return LLMGATEWAY_MODEL_REASONING[model]
+  }
+
+  /**
+   * Sends the thinking of an assistant message back as `reasoning`. The
+   * gateway gives it to each provider in the form that provider takes.
+   * Redacted thinking has no text, so it is left out.
+   */
+  protected override convertMessage(
+    message: ModelMessage,
+  ): OpenAI.Chat.Completions.ChatCompletionMessageParam {
+    const converted = super.convertMessage(message)
+    if (message.role !== 'assistant') return converted
+    const thinking = (message.thinking ?? [])
+      .filter((part) => !part.redacted)
+      .map((part) => part.content)
+      .join('')
+    return thinking
+      ? Object.assign(converted, { reasoning: thinking })
+      : converted
   }
 
   /**

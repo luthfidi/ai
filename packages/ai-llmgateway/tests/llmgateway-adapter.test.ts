@@ -209,6 +209,54 @@ describe('LLM Gateway adapters', () => {
         reasoning_effort: 'high',
       })
     })
+
+    it('sends the thinking of an assistant message back as reasoning', async () => {
+      const mockCreate = setupMockSdkClient([])
+      const adapter = createLLMGatewayText('kimi-k3', 'test-api-key')
+      for await (const _ of adapter.chatStream({
+        threadId: 'thread-1',
+        model: 'kimi-k3',
+        messages: [
+          { role: 'user', content: 'Weather in Paris?' },
+          {
+            role: 'assistant',
+            content: null,
+            thinking: [
+              { content: 'I need the weather. ' },
+              { content: 'hidden', redacted: true },
+              { content: 'I will call get_weather.' },
+            ],
+            toolCalls: [
+              {
+                id: 'call_1',
+                type: 'function',
+                function: { name: 'get_weather', arguments: '{}' },
+              },
+            ],
+          },
+          { role: 'tool', toolCallId: 'call_1', content: 'Sunny' },
+          { role: 'assistant', content: 'It is sunny.' },
+          { role: 'user', content: 'Thanks!' },
+        ],
+        logger: testLogger,
+      })) {
+        // Read the stream to the end.
+      }
+
+      const [params] = mockCreate.mock.calls[0]!
+      expect(params).toMatchObject({
+        messages: [
+          { role: 'user' },
+          {
+            role: 'assistant',
+            reasoning: 'I need the weather. I will call get_weather.',
+          },
+          { role: 'tool' },
+          { role: 'assistant', content: 'It is sunny.' },
+          { role: 'user' },
+        ],
+      })
+    })
   })
 
   describe('Summarize adapter', () => {
