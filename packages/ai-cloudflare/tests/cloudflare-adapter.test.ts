@@ -605,6 +605,22 @@ describe('tts adapter', () => {
       container: 'wav',
     })
   })
+
+  it('asks for pcm without the default wav container', async () => {
+    const { binding, run } = fakeBinding(() => new Uint8Array([65, 66, 67]))
+    const adapter = createCloudflareTTS('@cf/deepgram/aura-2-en', { binding })
+    await adapter.generateSpeech({
+      model: '@cf/deepgram/aura-2-en',
+      text: 'Hello',
+      format: 'pcm',
+      logger,
+    })
+    expect(run.mock.calls[0]![1]).toEqual({
+      text: 'Hello',
+      encoding: 'linear16',
+      container: 'none',
+    })
+  })
 })
 
 describe('transcription adapter', () => {

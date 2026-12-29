@@ -60,9 +60,11 @@ export class CloudflareTTSAdapter<
     const inputs = {
       ...(voice && { speaker: voice }),
       // Aura takes the codec as `encoding` and the wrapper as `container`;
-      // `wav` and `pcm` are both linear16.
+      // `wav` and `pcm` are both linear16. Aura puts linear16 in a wav file
+      // when the request has no container.
       encoding: format === 'wav' || format === 'pcm' ? 'linear16' : format,
       ...(format === 'wav' && { container: 'wav' }),
+      ...(format === 'pcm' && { container: 'none' }),
       ...options.modelOptions,
       text,
     }
