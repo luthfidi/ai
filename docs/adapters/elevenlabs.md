@@ -293,7 +293,6 @@ console.log(token.expiresAt);
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `connectionMode` | `"websocket"` or `"webrtc"` | auto-detect | The transport of the connection. |
 | `debug` | `boolean` or `DebugConfig` | `false` | Debug logs. `true` turns on all categories. A `DebugConfig` selects categories or a sink. |
 
 ### Without React
@@ -354,7 +353,7 @@ ElevenLabs gives volume levels and frequency data, but no time-domain data. `get
 |---|---|---|
 | Configuration | Agent-based. Set voice, personality, and knowledge in the dashboard, or with `overrides` on the token. | Session-based. Set `instructions`, `voice`, and more for each session in the `useRealtimeChat` options. |
 | Token | Signed WebSocket URL, valid for 30 minutes | Ephemeral API token, valid for about 10 minutes |
-| Transport | WebSocket (default) or WebRTC | WebRTC |
+| Transport | WebSocket | WebRTC |
 | Audio | The `@elevenlabs/client` SDK records and plays the audio | TanStack AI runs the WebRTC connection and the audio tracks |
 | Voice activity detection | ElevenLabs does it on its server | `server`, `semantic`, and `manual` modes |
 | Session changes | Fixed when the session starts | `updateSession()` changes the session while it runs |

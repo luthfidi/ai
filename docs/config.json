@@ -1036,7 +1036,7 @@
           "label": "Realtime Voice Chat",
           "to": "media/realtime-chat",
           "addedAt": "2026-04-15",
-          "updatedAt": "2026-12-14"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "GPT-Live Voice",
@@ -2008,7 +2008,7 @@
           "label": "ElevenLabs",
           "to": "adapters/elevenlabs",
           "addedAt": "2026-04-15",
-          "updatedAt": "2026-12-22"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Cartesia",
