@@ -122,8 +122,57 @@ describe('mcpContentToTanstack', () => {
     ])
   })
 
+  it('maps a resource with an image blob to an image part', () => {
+    const resource = {
+      type: 'resource',
+      resource: {
+        uri: 'repo://a/logo.png',
+        mimeType: 'image/png',
+        blob: 'aGk=',
+      },
+    }
+    expect(mcpContentToTanstack([resource])).toEqual([
+      {
+        type: 'image',
+        source: { type: 'data', value: 'aGk=', mimeType: 'image/png' },
+      },
+    ])
+  })
+
+  it('decodes a resource with a text blob', () => {
+    const resource = {
+      type: 'resource',
+      resource: { uri: 'file:///a.csv', mimeType: 'text/csv', blob: 'YSxi' },
+    }
+    expect(mcpContentToTanstack([resource])).toEqual([
+      { type: 'text', content: 'a,b' },
+    ])
+  })
+
+  it.each([
+    ['application/pdf', 'file:///a.pdf'],
+    ['audio/wav', 'file:///a.wav'],
+    ['image/svg+xml', 'file:///a.svg'],
+    [undefined, 'file:///a.bin'],
+  ])('sends a note for a resource with a %s blob', (mimeType, uri) => {
+    const resource = {
+      type: 'resource',
+      resource: { uri, mimeType, blob: 'YmFzZTY0' },
+    }
+    expect(mcpContentToTanstack([resource])).toEqual([
+      { type: 'text', content: `[binary resource ${uri}]` },
+    ])
+  })
+
+  it('sends a note for an audio block', () => {
+    const audio = { type: 'audio', data: 'YmFzZTY0', mimeType: 'audio/wav' }
+    expect(mcpContentToTanstack([audio])).toEqual([
+      { type: 'text', content: '[audio audio/wav]' },
+    ])
+  })
+
   it('stringifies unknown block types as text parts', () => {
-    const unknown = { type: 'audio', data: 'zzz' }
+    const unknown = { type: 'resource_link', uri: 'file:///a.txt' }
     expect(
       mcpContentToTanstack([unknown, { type: 'text', text: 'y' }]),
     ).toEqual([

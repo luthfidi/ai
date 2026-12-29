@@ -21,6 +21,7 @@ import {
   isMCPInputRequiredError,
   MCPInputRequiredError,
 } from './input-required'
+import { mcpResourceToContentPart } from './resources'
 import type { MCPClientOptions, McpServerTool, McpToolMetadata } from './types'
 
 interface ConvertOptions {
@@ -81,6 +82,25 @@ export function toolMcpMetadata(
   }
 }
 
+/**
+ * A binary resource of a tool result. Text and these image types are what
+ * every adapter takes in a tool result. Another file goes as a short note, not
+ * as base64: a model cannot read base64, and 1 MB of it fills the context.
+ */
+function blobToPart(resource: Parameters<typeof mcpResourceToContentPart>[0]) {
+  const part = mcpResourceToContentPart(resource)
+  const isReadable =
+    part.type === 'text' ||
+    (part.type === 'image' &&
+      /^image\/(png|jpeg|gif|webp)$/.test(part.source.mimeType ?? ''))
+  return isReadable
+    ? part
+    : {
+        type: 'text' as const,
+        content: `[binary resource ${resource.uri ?? ''}]`,
+      }
+}
+
 export function mcpContentToTanstack(
   content: unknown,
 ): string | Array<ContentPart> {
@@ -106,8 +126,13 @@ export function mcpContentToTanstack(
             // ui:// resources are surfaced via readResource (MCP Apps); omit from model text.
             return { type: 'text', content: '' }
           }
+          if (typeof c.resource?.blob === 'string') {
+            return blobToPart(c.resource)
+          }
           return { type: 'text', content: JSON.stringify(c.resource) }
         }
+        case 'audio':
+          return { type: 'text', content: `[audio ${c.mimeType ?? ''}]` }
         default:
           return { type: 'text', content: JSON.stringify(c) }
       }
