@@ -98,6 +98,67 @@ describe('OpenAI transcription adapter', () => {
     )
   })
 
+  it('sends the language of a gpt-transcribe request as languages', async () => {
+    const adapter = new TestOpenAITranscriptionAdapter(
+      { apiKey: 'test-api-key' },
+      'gpt-transcribe',
+    )
+    const mockCreate = adapter
+      .spyOnTranscriptionsCreate()
+      .mockResolvedValueOnce({ text: 'Bonjour' })
+
+    const result = await adapter.transcribe({
+      model: 'gpt-transcribe',
+      audio: new File([], 'audio.mp3', { type: 'audio/mpeg' }),
+      language: 'fr',
+      logger: testLogger,
+    })
+
+    const request = mockCreate.mock.calls[0]?.[0]
+    expect(request).toMatchObject({ languages: ['fr'] })
+    expect(request).not.toHaveProperty('language')
+    expect(result.language).toBe('fr')
+  })
+
+  it('returns the language that gpt-transcribe detected', async () => {
+    const adapter = new TestOpenAITranscriptionAdapter(
+      { apiKey: 'test-api-key' },
+      'gpt-transcribe',
+    )
+    adapter
+      .spyOnTranscriptionsCreate()
+      .mockResolvedValueOnce({ text: 'Bonjour', languages: [{ code: 'fr' }] })
+
+    const result = await adapter.transcribe({
+      model: 'gpt-transcribe',
+      audio: new File([], 'audio.mp3', { type: 'audio/mpeg' }),
+      logger: testLogger,
+    })
+
+    expect(result.language).toBe('fr')
+  })
+
+  it('keeps the language field for the other models', async () => {
+    const adapter = new TestOpenAITranscriptionAdapter(
+      { apiKey: 'test-api-key' },
+      'gpt-4o-transcribe',
+    )
+    const mockCreate = adapter
+      .spyOnTranscriptionsCreate()
+      .mockResolvedValueOnce({ text: 'Bonjour' })
+
+    await adapter.transcribe({
+      model: 'gpt-4o-transcribe',
+      audio: new File([], 'audio.mp3', { type: 'audio/mpeg' }),
+      language: 'fr',
+      logger: testLogger,
+    })
+
+    const request = mockCreate.mock.calls[0]?.[0]
+    expect(request).toMatchObject({ language: 'fr' })
+    expect(request).not.toHaveProperty('languages')
+  })
+
   it('throws when the stream ends without a final text event', async () => {
     const adapter = new TestOpenAITranscriptionAdapter(
       { apiKey: 'test-api-key' },

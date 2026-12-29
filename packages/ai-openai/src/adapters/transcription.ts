@@ -339,11 +339,16 @@ export class OpenAITranscriptionAdapter<
         typeof response === 'string'
           ? undefined
           : buildTranscriptionUsage(response.usage)
+      const detectedLanguage =
+        language ??
+        (typeof response === 'string'
+          ? undefined
+          : response.languages?.[0]?.code)
       return {
         id: generateId(this.name),
         model,
         text: typeof response === 'string' ? response : response.text,
-        ...(language !== undefined && { language }),
+        ...(detectedLanguage !== undefined && { language: detectedLanguage }),
         ...(usage !== undefined && { usage }),
       }
     } catch (error: unknown) {
@@ -409,7 +414,12 @@ export class OpenAITranscriptionAdapter<
     // and break response parsing.
     delete request.stream
     if (language !== undefined) {
-      request.language = language
+      // gpt-transcribe takes `languages` in place of `language`.
+      if (model === 'gpt-transcribe') {
+        request.languages = [language]
+      } else {
+        request.language = language
+      }
     }
     if (prompt !== undefined) {
       request.prompt = prompt
