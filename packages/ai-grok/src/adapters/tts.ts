@@ -58,7 +58,7 @@ export class GrokSpeechAdapter<
     options: TTSOptions<GrokTTSProviderOptions>,
   ): Promise<TTSResult> {
     const { logger } = options
-    const { model, text, voice, format, modelOptions } = options
+    const { model, text, voice, format, speed, modelOptions } = options
 
     logger.request(`activity=generateSpeech provider=grok model=${model}`, {
       provider: 'grok',
@@ -69,6 +69,7 @@ export class GrokSpeechAdapter<
       text,
       voice,
       format,
+      speed,
       modelOptions,
     })
 
@@ -125,13 +126,14 @@ export function buildTTSRequestBody(options: {
   text: string
   voice: string | undefined
   format: TTSOptions['format'] | undefined
+  speed: TTSOptions['speed'] | undefined
   modelOptions: GrokTTSProviderOptions | undefined
 }): {
   body: Record<string, unknown>
   codec: GrokTTSCodec
   sampleRateForContentType: number
 } {
-  const { text, voice, format, modelOptions } = options
+  const { text, voice, format, speed, modelOptions } = options
 
   const codec = pickCodec(modelOptions?.codec, format)
 
@@ -167,6 +169,7 @@ export function buildTTSRequestBody(options: {
     voice_id: voice ?? 'eve',
     language: modelOptions?.language ?? 'en',
     output_format: outputFormat,
+    ...(speed !== undefined && { speed }),
   }
   if (modelOptions?.optimize_streaming_latency !== undefined) {
     body.optimize_streaming_latency = modelOptions.optimize_streaming_latency

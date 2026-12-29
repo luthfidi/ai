@@ -64,6 +64,21 @@ describe('GrokSpeechAdapter', () => {
     expect(result.id).toMatch(/^grok-/)
   })
 
+  it('forwards speed', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(mockTTSResponse())
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    await generateSpeech({
+      threadId: 'thread-1',
+      adapter: new GrokSpeechAdapter({ apiKey: 'xai-test' }, 'grok-tts'),
+      text: 'hello world',
+      speed: 1.2,
+    })
+
+    const body = JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)
+    expect(body.speed).toBe(1.2)
+  })
+
   it.each(['opus', 'aac', 'flac'] as const)(
     'maps unsupported TTSOptions format %s to mp3',
     async (fmt) => {

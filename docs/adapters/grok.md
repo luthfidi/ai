@@ -175,12 +175,14 @@ const result = await generateSpeech({
   adapter: grokSpeech("grok-tts"),
   text: "Hello from Grok!",
   threadId: "thread-1",
-  voice: "default",
+  voice: "eve",
   format: "mp3",
 });
 
 console.log(result.audio); // Base64-encoded audio
 ```
+
+`speed` goes from `0.7` to `1.5`. The default is `1`.
 
 ## Transcription
 

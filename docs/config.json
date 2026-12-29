@@ -1972,7 +1972,7 @@
           "label": "Grok (xAI)",
           "to": "adapters/grok",
           "addedAt": "2026-04-15",
-          "updatedAt": "2026-11-30"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Groq",
