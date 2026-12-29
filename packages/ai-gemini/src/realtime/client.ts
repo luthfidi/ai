@@ -417,7 +417,7 @@ export class GeminiLiveClient {
           : undefined
     }
 
-    if (config.temperature) {
+    if (config.temperature !== undefined) {
       this.temperature = config.temperature
     }
 
@@ -429,15 +429,15 @@ export class GeminiLiveClient {
       | GeminiRealtimeProviderOptions
       | undefined
 
-    if (providerOptions?.googleGrounding) {
+    if (providerOptions?.googleGrounding !== undefined) {
       this.googleGrounding = providerOptions.googleGrounding
     }
 
-    if (providerOptions?.proactiveAudio) {
+    if (providerOptions?.proactiveAudio !== undefined) {
       this.proactiveAudio = providerOptions.proactiveAudio
     }
 
-    if (providerOptions?.enableAffectiveDialog) {
+    if (providerOptions?.enableAffectiveDialog !== undefined) {
       this.enableAffectiveDialog = providerOptions.enableAffectiveDialog
     }
 
