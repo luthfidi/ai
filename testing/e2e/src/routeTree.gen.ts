@@ -48,6 +48,7 @@ import { Route as MiddlewareTestRouteImport } from './routes/middleware-test'
 import { Route as MotionTestRouteImport } from './routes/motion-test'
 import { Route as PersistenceDurabilityRouteImport } from './routes/persistence-durability'
 import { Route as PreloadChatLoaderRouteImport } from './routes/preload-chat-loader'
+import { Route as RealtimeElevenlabsRouteImport } from './routes/realtime-elevenlabs'
 import { Route as RealtimeRelayRouteImport } from './routes/realtime-relay'
 import { Route as SolidReactiveChatRouteImport } from './routes/solid-reactive-chat'
 import { Route as SubagentsTestRouteImport } from './routes/subagents-test'
@@ -514,6 +515,11 @@ const PersistenceDurabilityRoute = PersistenceDurabilityRouteImport.update({
 const PreloadChatLoaderRoute = PreloadChatLoaderRouteImport.update({
   id: '/preload-chat-loader',
   path: '/preload-chat-loader',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RealtimeElevenlabsRoute = RealtimeElevenlabsRouteImport.update({
+  id: '/realtime-elevenlabs',
+  path: '/realtime-elevenlabs',
   getParentRoute: () => rootRouteImport,
 } as any)
 const RealtimeRelayRoute = RealtimeRelayRouteImport.update({
@@ -1992,6 +1998,7 @@ export interface FileRoutesByFullPath {
   '/motion-test': typeof MotionTestRoute
   '/persistence-durability': typeof PersistenceDurabilityRoute
   '/preload-chat-loader': typeof PreloadChatLoaderRoute
+  '/realtime-elevenlabs': typeof RealtimeElevenlabsRoute
   '/realtime-relay': typeof RealtimeRelayRoute
   '/solid-reactive-chat': typeof SolidReactiveChatRoute
   '/subagents-test': typeof SubagentsTestRoute
@@ -2301,6 +2308,7 @@ export interface FileRoutesByTo {
   '/motion-test': typeof MotionTestRoute
   '/persistence-durability': typeof PersistenceDurabilityRoute
   '/preload-chat-loader': typeof PreloadChatLoaderRoute
+  '/realtime-elevenlabs': typeof RealtimeElevenlabsRoute
   '/realtime-relay': typeof RealtimeRelayRoute
   '/solid-reactive-chat': typeof SolidReactiveChatRoute
   '/subagents-test': typeof SubagentsTestRoute
@@ -2611,6 +2619,7 @@ export interface FileRoutesById {
   '/motion-test': typeof MotionTestRoute
   '/persistence-durability': typeof PersistenceDurabilityRoute
   '/preload-chat-loader': typeof PreloadChatLoaderRoute
+  '/realtime-elevenlabs': typeof RealtimeElevenlabsRoute
   '/realtime-relay': typeof RealtimeRelayRoute
   '/solid-reactive-chat': typeof SolidReactiveChatRoute
   '/subagents-test': typeof SubagentsTestRoute
@@ -2922,6 +2931,7 @@ export interface FileRouteTypes {
     | '/motion-test'
     | '/persistence-durability'
     | '/preload-chat-loader'
+    | '/realtime-elevenlabs'
     | '/realtime-relay'
     | '/solid-reactive-chat'
     | '/subagents-test'
@@ -3231,6 +3241,7 @@ export interface FileRouteTypes {
     | '/motion-test'
     | '/persistence-durability'
     | '/preload-chat-loader'
+    | '/realtime-elevenlabs'
     | '/realtime-relay'
     | '/solid-reactive-chat'
     | '/subagents-test'
@@ -3540,6 +3551,7 @@ export interface FileRouteTypes {
     | '/motion-test'
     | '/persistence-durability'
     | '/preload-chat-loader'
+    | '/realtime-elevenlabs'
     | '/realtime-relay'
     | '/solid-reactive-chat'
     | '/subagents-test'
@@ -3850,6 +3862,7 @@ export interface RootRouteChildren {
   MotionTestRoute: typeof MotionTestRoute
   PersistenceDurabilityRoute: typeof PersistenceDurabilityRoute
   PreloadChatLoaderRoute: typeof PreloadChatLoaderRoute
+  RealtimeElevenlabsRoute: typeof RealtimeElevenlabsRoute
   RealtimeRelayRoute: typeof RealtimeRelayRoute
   SolidReactiveChatRoute: typeof SolidReactiveChatRoute
   SubagentsTestRoute: typeof SubagentsTestRoute
@@ -4388,6 +4401,13 @@ declare module '@tanstack/react-router' {
       path: '/preload-chat-loader'
       fullPath: '/preload-chat-loader'
       preLoaderRoute: typeof PreloadChatLoaderRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/realtime-elevenlabs': {
+      id: '/realtime-elevenlabs'
+      path: '/realtime-elevenlabs'
+      fullPath: '/realtime-elevenlabs'
+      preLoaderRoute: typeof RealtimeElevenlabsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/realtime-relay': {
@@ -6367,6 +6387,7 @@ const rootRouteChildren: RootRouteChildren = {
   MotionTestRoute: MotionTestRoute,
   PersistenceDurabilityRoute: PersistenceDurabilityRoute,
   PreloadChatLoaderRoute: PreloadChatLoaderRoute,
+  RealtimeElevenlabsRoute: RealtimeElevenlabsRoute,
   RealtimeRelayRoute: RealtimeRelayRoute,
   SolidReactiveChatRoute: SolidReactiveChatRoute,
   SubagentsTestRoute: SubagentsTestRoute,
