@@ -15,6 +15,7 @@ import type {
   CloudflareConfigInput,
 } from '../utils/config'
 import type { CloudflareImageModel } from '../utils/models'
+import type { RunBinary } from '../utils/run'
 
 /** Text-to-image inputs forwarded to the model (`steps`, `guidance`, ...). */
 export interface CloudflareImageProviderOptions {
@@ -24,6 +25,23 @@ export interface CloudflareImageProviderOptions {
   guidance?: number
   seed?: number
   [key: string]: unknown
+}
+
+/** Encodes the inputs as form data. The content type has the boundary. */
+async function toMultipart(
+  inputs: Record<string, unknown>,
+): Promise<RunBinary> {
+  const form = new FormData()
+  for (const [key, value] of Object.entries(inputs)) {
+    if (value === undefined) continue
+    form.set(key, value instanceof Blob ? value : String(value))
+  }
+  const encoded = new Response(form)
+  return {
+    field: 'multipart',
+    contentType: encoded.headers.get('content-type') ?? 'multipart/form-data',
+    body: await encoded.arrayBuffer(),
+  }
 }
 
 /**
@@ -69,13 +87,20 @@ export class CloudflareImageAdapter<
         `activity=image provider=${this.name} model=${model} n=${numberOfImages}`,
         { provider: this.name, model },
       )
+      // The FLUX.2 models take their inputs only as multipart form data.
+      const binary = model.startsWith('@cf/black-forest-labs/flux-2-')
+        ? await toMultipart(inputs)
+        : undefined
       const images = await Promise.all(
         Array.from(
           { length: numberOfImages },
           async (): Promise<GeneratedImage> => {
-            const output = await runModel(this.cfConfig, model, inputs, {
-              signal: options.abortSignal,
-            })
+            const output = await runModel(
+              this.cfConfig,
+              model,
+              binary ? {} : inputs,
+              { signal: options.abortSignal, binary },
+            )
             const image =
               output && typeof output === 'object' && 'image' in output
                 ? (output as { image: string }).image

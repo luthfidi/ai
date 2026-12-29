@@ -563,6 +563,38 @@ describe('image adapter', () => {
     }).generateImages({ model: '@cf/sdxl', prompt: 'a cat', logger })
     expect(bytes.images[0]?.b64Json).toBe('QUJD')
   })
+
+  it('sends the inputs of a FLUX.2 model as multipart form data', async () => {
+    const { binding, run } = fakeBinding(() => ({ image: 'QUJD' }))
+    const model = '@cf/black-forest-labs/flux-2-klein-4b'
+    const result = await createCloudflareImage(model, {
+      binding,
+    }).generateImages({
+      model,
+      prompt: 'a cat',
+      size: '512x256',
+      modelOptions: { seed: 7, input_image_0: new Blob(['photo']) },
+      logger,
+    })
+
+    const { multipart, ...rest } = run.mock.calls[0]![1] as {
+      multipart: { body: ReadableStream; contentType: string }
+    }
+    const form = await new Response(multipart.body, {
+      headers: { 'Content-Type': multipart.contentType },
+    }).formData()
+    const photo = form.get('input_image_0') as File
+    form.delete('input_image_0')
+    expect(rest).toEqual({})
+    expect(Object.fromEntries(form)).toEqual({
+      prompt: 'a cat',
+      width: '512',
+      height: '256',
+      seed: '7',
+    })
+    expect(await photo.text()).toBe('photo')
+    expect(result.images[0]?.b64Json).toBe('QUJD')
+  })
 })
 
 describe('tts adapter', () => {
