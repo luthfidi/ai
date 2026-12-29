@@ -112,6 +112,19 @@ async function createWebSocketConnection(
 
   let pendingAssistantResponse = ''
 
+  function emitInterrupted() {
+    const isTurnInProgress =
+      message.parts.length > 0 || pendingAssistantResponse !== ''
+    if (isTurnInProgress) {
+      message.id ||= generateMessageId()
+      message.interrupted = true
+      emit('interrupted', { messageId: message.id })
+      return
+    }
+    // The turn is complete, and only its audio still plays.
+    emit('interrupted', { messageId: currentMessageId ?? undefined })
+  }
+
   client.onClose = () => {
     emit('status_change', { status: 'idle' })
     emit('mode_change', { mode: 'idle' })
@@ -180,7 +193,7 @@ async function createWebSocketConnection(
         if (muteMicWhileSpeaking) unmuteNow()
         currentMode = 'listening'
         emit('mode_change', { mode: 'listening' })
-        emit('interrupted', { messageId: currentMessageId ?? undefined })
+        emitInterrupted()
         break
       case 'tool_call':
         for (const tool of response.data.functionCalls || []) {
@@ -194,7 +207,7 @@ async function createWebSocketConnection(
         }
         break
       case 'turn_complete':
-        currentMessageId = generateMessageId()
+        currentMessageId = message.id || generateMessageId()
         message.id = currentMessageId
         message.timestamp = Date.now()
         message.parts.push({
@@ -313,7 +326,7 @@ async function createWebSocketConnection(
       if (muteMicWhileSpeaking) unmuteNow()
       currentMode = 'listening'
       emit('mode_change', { mode: 'listening' })
-      emit('interrupted', { messageId: currentMessageId ?? undefined })
+      emitInterrupted()
     },
     on: realtimeEventEmitterOn,
     getAudioVisualization(): AudioVisualization {

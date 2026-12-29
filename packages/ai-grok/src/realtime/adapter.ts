@@ -697,6 +697,9 @@ async function createWebRTCConnection(
             role: 'assistant',
             timestamp: Date.now(),
             parts: [],
+            ...(readString(response, 'status') === 'cancelled' && {
+              interrupted: true,
+            }),
           }
 
           for (const item of output ?? []) {
@@ -725,7 +728,7 @@ async function createWebRTCConnection(
         break
       }
 
-      case 'conversation.item.truncated':
+      case 'conversation.item.truncated': {
         // Assistant playback was interrupted — flip mode back to `listening`
         // unless the user already called `stopAudioCapture()` (idle). Without
         // this the visualisation would stay stuck on `speaking` even though
@@ -734,10 +737,11 @@ async function createWebRTCConnection(
           currentMode = 'listening'
           emit('mode_change', { mode: 'listening' })
         }
-        emit('interrupted', {
-          ...(currentMessageId !== null && { messageId: currentMessageId }),
-        })
+        // `response.done` can come first, so do not use currentMessageId.
+        const messageId = readString(event, 'item_id')
+        emit('interrupted', { ...(messageId !== undefined && { messageId }) })
         break
+      }
 
       case 'error': {
         // The realtime server's `error` envelope isn't guaranteed to carry

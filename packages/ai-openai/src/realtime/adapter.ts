@@ -301,6 +301,7 @@ async function createWebRTCConnection(
             role: 'assistant',
             timestamp: Date.now(),
             parts: [],
+            ...(response.status === 'cancelled' && { interrupted: true }),
           }
 
           // Extract content from output items
@@ -332,10 +333,8 @@ async function createWebRTCConnection(
       }
 
       case 'conversation.item.truncated':
-        emit(
-          'interrupted',
-          currentMessageId ? { messageId: currentMessageId } : {},
-        )
+        // `response.done` can come first, so do not use currentMessageId.
+        emit('interrupted', { messageId: event.item_id as string })
         break
 
       case 'error': {
