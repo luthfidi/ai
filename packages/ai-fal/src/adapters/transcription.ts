@@ -10,6 +10,7 @@ import type {
   TranscriptionOptions,
   TranscriptionResult,
   TranscriptionSegment,
+  TranscriptionWord,
 } from '@tanstack/ai'
 import type { FalAdapterConfig } from '../utils/client'
 import type { FalClient } from '../client/index'
@@ -27,6 +28,30 @@ interface FalChunk {
   text: string
   timestamp?: [number, number] | null
   speaker?: string
+}
+
+/** A word of the ElevenLabs Scribe, Kotoba and MAI models. */
+interface FalWord {
+  text: string
+  type?: string
+  start?: number | null
+  end?: number | null
+}
+
+/** A segment of the MAI models. */
+interface FalSegment {
+  text: string
+  start?: number | null
+  end?: number | null
+  speaker?: number | null
+  confidence?: number | null
+  words?: Array<FalWord> | null
+}
+
+function hasTimes<T extends { start?: number | null; end?: number | null }>(
+  item: T,
+): item is T & { start: number; end: number } {
+  return typeof item.start === 'number' && typeof item.end === 'number'
 }
 
 /**
@@ -114,10 +139,15 @@ export class FalTranscriptionAdapter<
       audioInput = options.audio
     }
 
+    // The ElevenLabs models on fal call this input `language_code`.
+    const languageKey = this.model.startsWith('fal-ai/elevenlabs/')
+      ? 'language_code'
+      : 'language'
+
     const input = {
       ...options.modelOptions,
       audio_url: audioInput,
-      ...(options.language ? { language: options.language } : {}),
+      ...(options.language ? { [languageKey]: options.language } : {}),
       ...(options.prompt ? { prompt: options.prompt } : {}),
     } as FalModelInput<TModel>
     return input
@@ -164,9 +194,36 @@ export class FalTranscriptionAdapter<
       })
     }
 
+    const falSegments = Array.isArray(data.segments)
+      ? (data.segments as Array<FalSegment>)
+      : []
+    if (falSegments.length > 0) {
+      segments = falSegments.filter(hasTimes).map((segment, index) => ({
+        id: index,
+        start: segment.start,
+        end: segment.end,
+        text: segment.text,
+        ...(typeof segment.speaker === 'number'
+          ? { speaker: String(segment.speaker) }
+          : {}),
+        ...(typeof segment.confidence === 'number'
+          ? { confidence: segment.confidence }
+          : {}),
+      }))
+    }
+
+    const falWords = Array.isArray(data.words)
+      ? (data.words as Array<FalWord>)
+      : falSegments.flatMap((segment) => segment.words ?? [])
+    const words: Array<TranscriptionWord> = falWords
+      .filter(hasTimes)
+      .filter((word) => word.type !== 'spacing')
+      .map(({ text: word, start, end }) => ({ word, start, end }))
+
     // Extract language from response
     const language =
       (data.language as string) ||
+      (data.language_code as string) ||
       (data.inferred_languages as Array<string> | undefined)?.[0] ||
       (data.languages as Array<string> | undefined)?.[0]
 
@@ -177,7 +234,9 @@ export class FalTranscriptionAdapter<
       model: this.model,
       text,
       ...(language !== undefined ? { language } : {}),
+      ...(typeof data.duration === 'number' ? { duration: data.duration } : {}),
       ...(segments !== undefined ? { segments } : {}),
+      ...(words.length > 0 ? { words } : {}),
       ...(usage ? { usage } : {}),
     }
   }

@@ -337,6 +337,8 @@ for (const segment of result.segments ?? []) {
 }
 ```
 
+Models that return the time of each word, such as `fal-ai/elevenlabs/speech-to-text`, give them in `result.words`.
+
 `audio` takes a URL string, a `Blob`, a `File`, or an `ArrayBuffer`. The adapter wraps an `ArrayBuffer` in a `Blob` for the upload.
 
 ## Music and sound effects

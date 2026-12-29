@@ -231,6 +231,80 @@ describe('Fal Transcription Adapter', () => {
     expect(result.language).toBe('fr')
   })
 
+  it('gives the language and the words of a Scribe model', async () => {
+    mockSubscribe.mockResolvedValueOnce({
+      data: {
+        text: 'Halo dunia',
+        language_code: 'ind',
+        language_probability: 1,
+        words: [
+          { type: 'word', text: 'Halo', start: 0.1, end: 0.5 },
+          { type: 'spacing', text: ' ', start: 0.5, end: 0.6 },
+          { type: 'word', text: 'dunia', start: 0.6, end: 1.1 },
+          { type: 'word', text: 'no time', start: null, end: null },
+        ],
+      },
+      requestId: 'req-123',
+    })
+
+    const result = await generateTranscription({
+      threadId: 'thread-1',
+      adapter: falTranscription('fal-ai/elevenlabs/speech-to-text', {
+        apiKey: 'test-key',
+      }),
+      audio: 'https://example.com/audio.mp3',
+      language: 'ind',
+    })
+
+    const [, options] = mockSubscribe.mock.calls[0]!
+    expect(options.input).toEqual({
+      audio_url: 'https://example.com/audio.mp3',
+      language_code: 'ind',
+    })
+    expect(result.language).toBe('ind')
+    expect(result.words).toEqual([
+      { word: 'Halo', start: 0.1, end: 0.5 },
+      { word: 'dunia', start: 0.6, end: 1.1 },
+    ])
+  })
+
+  it('gives the segments of an MAI model', async () => {
+    mockSubscribe.mockResolvedValueOnce({
+      data: {
+        text: 'Hi. Hello.',
+        duration: 2.5,
+        segments: [
+          {
+            text: 'Hi.',
+            start: 0,
+            end: 1,
+            speaker: 0,
+            confidence: 0.9,
+            words: [{ text: 'Hi.', start: 0, end: 1 }],
+          },
+          { text: 'Hello.', start: 1, end: 2.5, speaker: 1, confidence: null },
+          { text: 'no time' },
+        ],
+      },
+      requestId: 'req-123',
+    })
+
+    const result = await generateTranscription({
+      threadId: 'thread-1',
+      adapter: falTranscription('microsoft/mai-transcribe-2/speech-to-text', {
+        apiKey: 'test-key',
+      }),
+      audio: 'https://example.com/audio.mp3',
+    })
+
+    expect(result.duration).toBe(2.5)
+    expect(result.segments).toEqual([
+      { id: 0, text: 'Hi.', start: 0, end: 1, speaker: '0', confidence: 0.9 },
+      { id: 1, text: 'Hello.', start: 1, end: 2.5, speaker: '1' },
+    ])
+    expect(result.words).toEqual([{ word: 'Hi.', start: 0, end: 1 }])
+  })
+
   it('extracts language from inferred_languages', async () => {
     mockSubscribe.mockResolvedValueOnce({
       data: {
