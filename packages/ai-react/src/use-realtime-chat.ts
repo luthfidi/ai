@@ -90,8 +90,18 @@ export function useRealtimeChat(
     clientRef.current = new RealtimeClient({
       // A relay adapter takes `createSession`. A token adapter takes `getToken`.
       ...(initial.createSession
-        ? { adapter: initial.adapter, createSession: initial.createSession }
-        : { adapter: initial.adapter, getToken: initial.getToken }),
+        ? {
+            adapter: initial.adapter,
+            createSession: (request, abortSignal) =>
+              (optionsRef.current.createSession ?? initial.createSession)(
+                request,
+                abortSignal,
+              ),
+          }
+        : {
+            adapter: initial.adapter,
+            getToken: () => (optionsRef.current.getToken ?? initial.getToken)(),
+          }),
       ...(initial.tools !== undefined && { tools: initial.tools }),
       ...(initial.instructions !== undefined && {
         instructions: initial.instructions,
@@ -116,6 +126,9 @@ export function useRealtimeChat(
       ...(initial.semanticEagerness !== undefined && {
         semanticEagerness: initial.semanticEagerness,
       }),
+      onStatusChange: (newStatus) => {
+        optionsRef.current.onStatusChange?.(newStatus)
+      },
       onModeChange: (newMode) => {
         optionsRef.current.onModeChange?.(newMode)
       },

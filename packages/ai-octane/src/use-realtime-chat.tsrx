@@ -96,7 +96,7 @@ export function useRealtimeChat(
     // `undefined` for absent values.
     const initial = optionsRef.current
     clientRef.current = new RealtimeClient({
-      // OCTANE DIVERGENCE: upstream captures the first transport callbacks.
+      // OCTANE DIVERGENCE: upstream captures the first render's adapter.
       // Ref-backed delegates keep the client stable while reconnects and token
       // refreshes observe the latest render's authentication and adapter.
       // A relay adapter takes `createSession`. A token adapter takes `getToken`.
@@ -150,8 +150,6 @@ export function useRealtimeChat(
         semanticEagerness: initial.semanticEagerness,
       }),
       onStatusChange: (newStatus) => {
-        // OCTANE DIVERGENCE: upstream declares this callback but does not
-        // forward status changes beyond its own hook state.
         optionsRef.current.onStatusChange?.(newStatus)
       },
       onModeChange: (newMode) => {
