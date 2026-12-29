@@ -111,6 +111,19 @@ async function createWebSocketConnection(
   }
 
   let pendingAssistantResponse = ''
+  let pendingUserTranscript = ''
+
+  // The Live API does not say when the user's text is complete. It ends when
+  // the model starts to answer.
+  function finishUserTranscript() {
+    if (!pendingUserTranscript) return
+    emit('transcript', {
+      isFinal: true,
+      transcript: pendingUserTranscript,
+      role: 'user',
+    })
+    pendingUserTranscript = ''
+  }
 
   client.onClose = () => {
     emit('status_change', { status: 'idle' })
@@ -126,12 +139,14 @@ async function createWebSocketConnection(
   client.onReceiveResponse = (response: LiveResponse) => {
     switch (response.type) {
       case 'text':
+        finishUserTranscript()
         message.parts.push({
           type: 'text',
           content: response.data,
         })
         break
       case 'audio': {
+        finishUserTranscript()
         // Decode once, then reuse for both the stored message part and playback.
         const pcm = base64ToArrayBuffer(response.data.audioData)
         message.parts.push({
@@ -161,16 +176,22 @@ async function createWebSocketConnection(
           currentMode = 'thinking'
           emit('mode_change', { mode: 'thinking' })
         }
+        pendingUserTranscript += response.data.text
+        if (response.data.finished) {
+          finishUserTranscript()
+          break
+        }
         emit('transcript', {
-          isFinal: response.data.finished,
-          transcript: response.data.text,
+          isFinal: false,
+          transcript: pendingUserTranscript,
           role: 'user',
         })
         break
       case 'output_transcription':
+        finishUserTranscript()
         pendingAssistantResponse += response.data.text
         emit('transcript', {
-          isFinal: response.data.finished,
+          isFinal: false,
           transcript: pendingAssistantResponse,
           role: 'assistant',
         })
@@ -183,6 +204,7 @@ async function createWebSocketConnection(
         emit('interrupted', { messageId: currentMessageId ?? undefined })
         break
       case 'tool_call':
+        finishUserTranscript()
         for (const tool of response.data.functionCalls || []) {
           if (tool.id && tool.name) {
             emit('tool_call', {
@@ -194,6 +216,13 @@ async function createWebSocketConnection(
         }
         break
       case 'turn_complete':
+        if (pendingAssistantResponse) {
+          emit('transcript', {
+            isFinal: true,
+            transcript: pendingAssistantResponse,
+            role: 'assistant',
+          })
+        }
         currentMessageId = generateMessageId()
         message.id = currentMessageId
         message.timestamp = Date.now()

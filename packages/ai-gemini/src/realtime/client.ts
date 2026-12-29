@@ -197,8 +197,8 @@ export class GeminiLiveClient {
   private googleGrounding = false
   private voiceName: GeminiRealtimeVoice = 'Puck'
   private temperature = 1.0
-  private inputAudioTranscription = false
-  private outputAudioTranscription = false
+  private inputAudioTranscription = true
+  private outputAudioTranscription = true
   private contextWindowCompression: ContextWindowCompressionConfig | undefined
   private proactiveAudio = false
   private enableAffectiveDialog = false
@@ -453,10 +453,11 @@ export class GeminiLiveClient {
       this.speechLanguageCode = providerOptions.languageCode
     }
 
-    const includeTranscription =
-      config.outputModalities?.includes('text') || false
-    this.inputAudioTranscription = includeTranscription
-    this.outputAudioTranscription = includeTranscription
+    if (config.outputModalities) {
+      const includeTranscription = config.outputModalities.includes('text')
+      this.inputAudioTranscription = includeTranscription
+      this.outputAudioTranscription = includeTranscription
+    }
 
     if (!this.setupComplete) {
       this.sendInitialSetupMessage()
