@@ -1,3 +1,5 @@
+import { parseToolOutput } from '@tanstack/ai'
+import type { ModelMessage } from '@tanstack/ai'
 import type {
   ComputerActionList,
   ResponseComputerToolCall,
@@ -256,15 +258,6 @@ function parseArguments(argumentsString: string): Record<string, unknown> {
   }
 }
 
-function parseContent(content: unknown): unknown {
-  if (typeof content !== 'string') return content
-  try {
-    return JSON.parse(content) as unknown
-  } catch {
-    return content
-  }
-}
-
 /** Replay a user-run tool call as the Responses input item OpenAI expects. */
 export function userToolRequestItem(
   toolCall: ToolCallLike,
@@ -370,12 +363,11 @@ function shellEntry(value: unknown): {
   }
 }
 
-function shellOutputList(content: unknown): Array<{
+function shellOutputList(parsed: unknown): Array<{
   stdout: string
   stderr: string
   outcome: ShellOutcome
 }> {
-  const parsed = parseContent(content)
   if (isRecord(parsed) && Array.isArray(parsed.output)) {
     return parsed.output.map((entry) => shellEntry(entry))
   }
@@ -395,7 +387,7 @@ function shellOutputList(content: unknown): Array<{
  */
 export function userToolResultItem(
   toolCall: ToolCallLike,
-  content: unknown,
+  { content, metadata }: Pick<ModelMessage, 'content' | 'metadata'>,
   computer: {
     screenshot: () => ResponseComputerToolCallOutputScreenshot
     failed: boolean
@@ -418,7 +410,8 @@ export function userToolResultItem(
     }
   }
 
-  const parsed = parseContent(content)
+  const parsed =
+    typeof content === 'string' ? parseToolOutput(content, metadata) : content
 
   if (name === 'apply_patch') {
     const record = isRecord(parsed) ? parsed : {}
@@ -464,7 +457,7 @@ export function userToolResultItem(
   return {
     type: 'shell_call_output',
     call_id: toolCall.id,
-    output: shellOutputList(content),
+    output: shellOutputList(parsed),
     ...(maxOutputLength !== undefined
       ? { max_output_length: maxOutputLength }
       : {}),

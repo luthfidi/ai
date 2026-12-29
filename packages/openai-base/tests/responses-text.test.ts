@@ -6871,6 +6871,83 @@ describe('OpenAIBaseResponsesTextAdapter', () => {
       expect(chunks.some((chunk) => chunk.type === 'RUN_ERROR')).toBe(false)
     })
 
+    // `chat()` marks a tool result that was a string, so `cat` of a JSON file
+    // must reach the model as the text of that file.
+    it.each([
+      ['a JSON file', '{\n  "name": "app",\n  "id": 12345678901234567890\n}\n'],
+      ['JSON with an output key', '{"output":"dist"}'],
+      ['JSON with an output list', '{"output":["a","b"]}'],
+      ['plain text', 'hello\n'],
+    ])('replays a string shell result unchanged: %s', async (_name, text) => {
+      setupMockResponsesClient(completedResponse([]))
+      const adapter = new TestResponsesAdapter(testConfig, 'test-model')
+      const metadata = { tanstack: { toolResultKind: 'text' as const } }
+      for await (const _ of adapter.chatStream({
+        threadId: 'thread-1',
+        logger: testLogger,
+        model: 'test-model',
+        messages: [
+          { role: 'user', content: 'show the file' },
+          {
+            role: 'assistant',
+            content: null,
+            toolCalls: [
+              {
+                id: 'call_shell',
+                type: 'function',
+                function: {
+                  name: 'shell',
+                  arguments: JSON.stringify({ commands: ['cat a.json'] }),
+                },
+                metadata: { openaiUserTool: 'shell' },
+              },
+              {
+                id: 'call_local_shell',
+                type: 'function',
+                function: {
+                  name: 'local_shell',
+                  arguments: JSON.stringify({ command: ['cat', 'a.json'] }),
+                },
+                metadata: { openaiUserTool: 'local_shell' },
+              },
+            ],
+          },
+          { role: 'tool', toolCallId: 'call_shell', content: text, metadata },
+          {
+            role: 'tool',
+            toolCallId: 'call_local_shell',
+            content: text,
+            metadata,
+          },
+        ],
+      })) {
+        // Read the stream to the end.
+      }
+
+      const [payload] = mockResponsesCreate.mock.calls[0]!
+      expect(payload.input).toEqual(
+        expect.arrayContaining([
+          {
+            type: 'shell_call_output',
+            call_id: 'call_shell',
+            output: [
+              {
+                stdout: text,
+                stderr: '',
+                outcome: { type: 'exit', exit_code: 0 },
+              },
+            ],
+          },
+          {
+            type: 'local_shell_call_output',
+            id: 'call_local_shell',
+            output: text,
+            status: 'completed',
+          },
+        ]),
+      )
+    })
+
     it('pauses chat() so the app can run apply_patch', async () => {
       setupMockResponsesClient(
         completedResponse([

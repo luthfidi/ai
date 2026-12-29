@@ -3581,7 +3581,7 @@ export abstract class OpenAIBaseResponsesTextAdapter<
           : undefined
         const error = message.error
         const userOutput = owner
-          ? userToolResultItem(owner, message.content, {
+          ? userToolResultItem(owner, message, {
               screenshot: () => {
                 if (error !== undefined) {
                   failures.push(`Computer call ${owner.id} failed: ${error}`)
