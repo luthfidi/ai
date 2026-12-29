@@ -445,6 +445,7 @@ const adapter = claudeCodeText("haiku", {
 Pass these in `modelOptions` on `chat()`. They override the adapter options for one call:
 
 - `sessionId`: resume a session. See [Resume a session](#resume-a-session).
+- `forkSession`: with `sessionId`, continue in a new session. The original session does not change.
 - `cwd`, `maxTurns`, `permissionMode`, `allowedTools`, `disallowedTools`.
 - `authMode`: `'host'` or `'api-key'`.
 

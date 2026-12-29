@@ -334,7 +334,10 @@ export class ClaudeCodeTextAdapter<
     ]
 
     if (config.streamPartials !== false) args.push('--include-partial-messages')
-    if (resume !== undefined) args.push('--resume', resume)
+    if (resume !== undefined) {
+      args.push('--resume', resume)
+      if (modelOptions?.forkSession) args.push('--fork-session')
+    }
     args.push(...claudeCodeReasoning(this.model, options.reasoning).args)
 
     const permissionMode =

@@ -274,6 +274,47 @@ describe('claude-code in-sandbox adapter', () => {
     }
   })
 
+  it.each([
+    [{ sessionId: 'sess-1', forkSession: true }, true],
+    [{ sessionId: 'sess-1' }, false],
+    // The CLI takes `--fork-session` only next to `--resume`.
+    [{ forkSession: true }, false],
+  ])('maps forkSession to the CLI flag for %j', async (modelOptions, forks) => {
+    const fake = [
+      `import { writeFileSync } from 'node:fs'`,
+      `writeFileSync('argv.txt', process.argv.slice(2).join(' '))`,
+      `process.stdin.resume()`,
+      `process.stdin.on('end', () => {`,
+      `  console.log(JSON.stringify({ type: 'result', subtype: 'success', result: 'ok', usage: { input_tokens: 1, output_tokens: 1 } }))`,
+      `})`,
+    ].join('\n')
+    const sbx = await provider.create({})
+    await sbx.fs.write('/workspace/fake-claude.mjs', fake)
+
+    try {
+      const adapter = claudeCodeText('haiku', {
+        claudeExecutable: 'node fake-claude.mjs',
+        emitDiff: false,
+      })
+      await collect(
+        adapter.chatStream({
+          threadId: 'thread-1',
+          model: 'haiku',
+          messages: [{ role: 'user', content: 'hi' }],
+          modelOptions,
+          logger: noopLogger,
+          capabilities: capabilityContextWith(sbx),
+        }),
+      )
+
+      const argv = await sbx.fs.read('/workspace/argv.txt')
+      expect(argv.includes('--resume sess-1 --fork-session')).toBe(forks)
+      expect(argv.includes('--fork-session')).toBe(forks)
+    } finally {
+      await sbx.destroy()
+    }
+  })
+
   it('copies ANTHROPIC_API_KEY from the host process into the CLI env', async () => {
     const fake = [
       `import { writeFileSync } from 'node:fs'`,
