@@ -278,6 +278,7 @@ export {
 } from './utilities/merge-metadata'
 export { fromSpecTokenUsage, toSpecTokenUsage } from './utilities/ag-ui-usage'
 export type { SpecTokenUsage } from './utilities/ag-ui-usage'
+export { parseToolOutput } from './utilities/tool-result'
 export { normalizeStreamChunk } from './utilities/normalize-stream-chunk'
 export { restoreInboundChunk } from './utilities/restore-inbound-chunk'
 export type { AdapterYieldChunk } from './utilities/adapter-yield-chunk'

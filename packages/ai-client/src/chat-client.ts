@@ -11,6 +11,7 @@ import {
   mergeMetadata,
   normalizeApprovalSchema,
   normalizeToUIMessage,
+  parseToolOutput,
   readInterruptBinding,
   restoreInboundChunk,
   sandboxApprovalActivity,
@@ -1588,17 +1589,11 @@ export class ChatClient<
             toolResult.error || 'Tool execution failed',
           )
         } else {
-          let parsedOutput: unknown = toolResult.content
-          if (typeof toolResult.content === 'string') {
-            try {
-              parsedOutput = JSON.parse(toolResult.content)
-            } catch {
-              parsedOutput = toolResult.content
-            }
-          }
           this.interruptManager.resolveClientToolOutput(
             toolCallId,
-            parsedOutput,
+            typeof toolResult.content === 'string'
+              ? parseToolOutput(toolResult.content, toolResult.metadata)
+              : toolResult.content,
           )
         }
         continue
