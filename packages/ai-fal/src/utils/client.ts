@@ -104,6 +104,27 @@ export function extractUrlExtension(url: string): string | undefined {
 }
 
 /**
+ * Read the file in one field of a fal result. The model decides the shape: a
+ * file, a list of files, or only a URL. A list gives its first file.
+ */
+export function readResultFile(
+  field: unknown,
+): { url: string; contentType?: string } | undefined {
+  const file: unknown = Array.isArray(field) ? field[0] : field
+  if (typeof file === 'string' && file) return { url: file }
+  if (typeof file !== 'object' || file === null) return undefined
+  if (!('url' in file) || typeof file.url !== 'string' || !file.url) {
+    return undefined
+  }
+  return {
+    url: file.url,
+    ...('content_type' in file && typeof file.content_type === 'string'
+      ? { contentType: file.content_type }
+      : {}),
+  }
+}
+
+/**
  * Derive a reasonable audio content-type. Prefers the explicit MIME (stripped
  * of parameters), then an extension-based lookup for common audio formats,
  * otherwise falls back to audio/mpeg — fal URLs virtually always serve mp3.

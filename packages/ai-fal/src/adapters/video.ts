@@ -4,6 +4,7 @@ import {
   createAdapterFalClient,
   falValidationMessage,
   generateId as utilGenerateId,
+  readResultFile,
 } from '../utils/client'
 import { buildFalUsage, takeBillableUnits } from '../utils/billing'
 import {
@@ -93,11 +94,6 @@ interface FalStatusResponse {
   status: FalQueueStatus
   queue_position?: number
   logs?: Array<{ message: string }>
-}
-
-interface FalVideoResultData {
-  video?: { url: string }
-  video_url?: string
 }
 
 /**
@@ -276,10 +272,11 @@ export class FalVideoAdapter<TModel extends FalModel> extends BaseVideoAdapter<
       )
     }
 
-    const data = result.data as FalVideoResultData
+    const data = result.data as Record<string, unknown>
 
     // Different models return video URL in different formats
-    const url = data.video?.url || data.video_url
+    const url = (readResultFile(data.video) ?? readResultFile(data.video_url))
+      ?.url
     if (!url) {
       throw new Error('Video URL not found in response')
     }

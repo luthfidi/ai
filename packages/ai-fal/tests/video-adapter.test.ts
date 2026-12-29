@@ -481,6 +481,21 @@ describe('Fal Video Adapter', () => {
       expect(result.url).toBe('https://fal.media/files/video.mp4')
     })
 
+    it('returns the first video URL from a list of videos', async () => {
+      mockQueueResult.mockResolvedValueOnce({
+        data: {
+          video: [
+            { url: 'https://fal.media/files/first.mp4' },
+            { url: 'https://fal.media/files/second.mp4' },
+          ],
+        },
+      })
+
+      const result = await createAdapter().getVideo('job-789')
+
+      expect(result.url).toBe('https://fal.media/files/first.mp4')
+    })
+
     it('returns video URL from video_url field', async () => {
       mockQueueResult.mockResolvedValueOnce({
         data: {

@@ -3,6 +3,7 @@ import {
   createAdapterFalClient,
   deriveAudioContentType,
   generateId as utilGenerateId,
+  readResultFile,
 } from '../utils/client'
 import { buildFalUsage, takeBillableUnits } from '../utils/billing'
 import type { Result } from '@fal-ai/client'
@@ -131,23 +132,13 @@ export class FalAudioAdapter<TModel extends FalModel> extends BaseAudioAdapter<
   ): AudioGenerationResult {
     const data = response.data as Record<string, unknown>
 
-    // fal returns { audio: { url, content_type } } or { audio_url: string }
-    let audioUrl: string | undefined
-    let contentType: string | undefined
-
-    if (
-      data['audio'] &&
-      typeof data['audio'] === 'object' &&
-      'url' in data['audio']
-    ) {
-      const audioObj = data['audio'] as { url: string; content_type?: string }
-      audioUrl = audioObj.url
-      contentType = audioObj.content_type
-    } else if (typeof data.audio_url === 'string') {
-      audioUrl = data.audio_url
-    }
-
-    if (!audioUrl) {
+    // The model decides the field: most use `audio`, fal-ai/stable-audio uses
+    // `audio_file`, and fal-ai/f5-tts uses `audio_url`.
+    const file =
+      readResultFile(data.audio) ??
+      readResultFile(data.audio_file) ??
+      readResultFile(data.audio_url)
+    if (!file) {
       throw new Error('Audio URL not found in fal audio generation response')
     }
 
@@ -157,8 +148,8 @@ export class FalAudioAdapter<TModel extends FalModel> extends BaseAudioAdapter<
       id: response.requestId || this.generateId(),
       model: this.model,
       audio: {
-        url: audioUrl,
-        contentType: deriveAudioContentType(contentType, audioUrl),
+        url: file.url,
+        contentType: deriveAudioContentType(file.contentType, file.url),
       },
       ...(usage ? { usage } : {}),
     }

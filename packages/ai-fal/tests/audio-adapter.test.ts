@@ -44,6 +44,32 @@ describe('Fal Audio Adapter', () => {
     mockConfig = vi.fn()
   })
 
+  it.each([
+    ['fal-ai/stable-audio', { audio_file: { url: 'https://fal.media/a.wav' } }],
+    [
+      'mirelo-ai/sfx-v1.5/video-to-audio',
+      {
+        audio: [
+          { url: 'https://fal.media/a.wav' },
+          { url: 'https://fal.media/b.wav' },
+        ],
+      },
+    ],
+  ])('reads the audio file of %s', async (model, data) => {
+    mockSubscribe.mockResolvedValueOnce({ data, requestId: 'req-1' })
+
+    const result = await generateAudio({
+      threadId: 'thread-1',
+      adapter: falAudio(model, { apiKey: 'test-key' }),
+      prompt: 'Rain on a roof',
+    })
+
+    expect(result.audio).toEqual({
+      url: 'https://fal.media/a.wav',
+      contentType: 'audio/wav',
+    })
+  })
+
   it('generates audio with correct API call', async () => {
     mockSubscribe.mockResolvedValueOnce({
       data: {

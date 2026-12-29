@@ -68,6 +68,34 @@ describe('Fal Speech Adapter', () => {
     mockFetch.mockResolvedValue(mockFetchResponse)
   })
 
+  it('reads an audio_url that is a file object', async () => {
+    mockSubscribe.mockResolvedValueOnce({
+      data: {
+        audio_url: {
+          url: 'https://fal.media/files/speech.wav',
+          content_type: 'audio/wav',
+        },
+      },
+      requestId: 'req-speech-123',
+    })
+
+    const result = await generateSpeech({
+      threadId: 'thread-1',
+      adapter: falSpeech('fal-ai/f5-tts', { apiKey: 'test-key' }),
+      text: 'Hello',
+      modelOptions: {
+        gen_text: 'Hello',
+        ref_audio_url: REFERENCE_AUDIO,
+        model_type: 'F5-TTS',
+      },
+    })
+
+    expect(mockFetch.mock.calls[0]?.[0]).toBe(
+      'https://fal.media/files/speech.wav',
+    )
+    expect(result.contentType).toBe('audio/wav')
+  })
+
   it('generates speech with correct API call', async () => {
     mockSubscribe.mockResolvedValueOnce(
       createMockSpeechResponse(
