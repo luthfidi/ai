@@ -21,6 +21,12 @@ import type { CloudflareTranscriptionModel } from '../utils/models'
 /** Extra inputs forwarded to the transcription model (model specific). */
 export type CloudflareTranscriptionProviderOptions = Record<string, unknown>
 
+/** Whisper models that take `audio` as a list of bytes, not as base64. */
+const BYTE_LIST_MODELS = new Set<string>([
+  '@cf/openai/whisper',
+  '@cf/openai/whisper-tiny-en',
+])
+
 interface WhisperOutput {
   text?: string
   transcription_info?: { language?: string; duration?: number }
@@ -76,9 +82,9 @@ async function toBytes(
 }
 
 /**
- * Cloudflare transcription adapter. Whisper models take base64 audio in the
- * `audio` input; Deepgram Nova takes the raw bytes. Both return text plus
- * timed words, and Whisper also returns segments.
+ * Cloudflare transcription adapter. Whisper models take the audio as base64 or
+ * as a list of bytes in the `audio` input; Deepgram Nova takes the raw bytes.
+ * Both return text plus timed words, and Whisper also returns segments.
  */
 export class CloudflareTranscriptionAdapter<
   TModel extends CloudflareTranscriptionModel,
@@ -181,7 +187,9 @@ export class CloudflareTranscriptionAdapter<
         ...(language && { language }),
         ...(prompt && { initial_prompt: prompt }),
         ...rest,
-        audio: arrayBufferToBase64(bytes),
+        audio: BYTE_LIST_MODELS.has(model)
+          ? Array.from(new Uint8Array(bytes))
+          : arrayBufferToBase64(bytes),
       },
       { signal },
     )) as WhisperOutput

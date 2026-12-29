@@ -544,7 +544,7 @@ const result = await generateTranscription({
 console.log(result.text, result.segments, result.words);
 ```
 
-Pass the audio as a `File`, a `Blob`, an `ArrayBuffer`, or a base64 string. Whisper models take base64, and `@cf/deepgram/nova-3` takes the raw bytes. The adapter sends each model the format that it needs.
+Pass the audio as a `File`, a `Blob`, an `ArrayBuffer`, or a base64 string. `@cf/openai/whisper-large-v3-turbo` takes base64, `@cf/openai/whisper` takes a list of bytes, and `@cf/deepgram/nova-3` takes the raw bytes. The adapter sends each model the format that it needs.
 
 ## Models and options
 

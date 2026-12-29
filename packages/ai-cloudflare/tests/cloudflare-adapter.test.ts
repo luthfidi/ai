@@ -688,6 +688,21 @@ describe('transcription adapter', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it.each(['@cf/openai/whisper', '@cf/openai/whisper-tiny-en'])(
+    'sends a list of bytes to %s',
+    async (model) => {
+      const { binding, run } = fakeBinding(() => ({ text: 'Hello there.' }))
+      const adapter = createCloudflareTranscription(model, { binding })
+      const result = await adapter.transcribe({
+        model,
+        audio: new Uint8Array([65, 66, 255]).buffer,
+        logger,
+      })
+      expect(run.mock.calls[0]![1]).toEqual({ audio: [65, 66, 255] })
+      expect(result.text).toBe('Hello there.')
+    },
+  )
+
   it('sends raw bytes to Deepgram Nova over REST', async () => {
     const fetchMock = vi.fn(async () =>
       Response.json({
