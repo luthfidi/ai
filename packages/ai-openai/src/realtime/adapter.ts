@@ -127,6 +127,8 @@ async function createWebRTCConnection(
   // Current state
   let currentMode: RealtimeMode = 'idle'
   let currentMessageId: string | null = null
+  // The assistant text so far. The server sends it in pieces.
+  let currentTranscript = ''
 
   // Helper to emit events (defined early so it can be used during setup)
   function emit<TEvent extends RealtimeEvent>(
@@ -197,6 +199,7 @@ async function createWebRTCConnection(
       }
 
       case 'response.created':
+        currentTranscript = ''
         currentMode = 'thinking'
         emit('mode_change', { mode: 'thinking' })
         break
@@ -205,15 +208,16 @@ async function createWebRTCConnection(
         const item = event.item as Record<string, unknown>
         if (item.type === 'message') {
           currentMessageId = item.id as string
+          currentTranscript = ''
         }
         break
       }
 
       case 'response.output_audio_transcript.delta': {
-        const delta = event.delta as string
+        currentTranscript += event.delta as string
         emit('transcript', {
           role: 'assistant',
-          transcript: delta,
+          transcript: currentTranscript,
           isFinal: false,
         })
         break
@@ -226,10 +230,10 @@ async function createWebRTCConnection(
       }
 
       case 'response.output_text.delta': {
-        const delta = event.delta as string
+        currentTranscript += event.delta as string
         emit('transcript', {
           role: 'assistant',
-          transcript: delta,
+          transcript: currentTranscript,
           isFinal: false,
         })
         break

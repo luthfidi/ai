@@ -140,6 +140,10 @@ async function createWebRTCConnection(
 
   let currentMode: RealtimeMode = 'idle'
   let currentMessageId: string | null = null
+  // The assistant's words so far, spoken and written. xAI sends them in
+  // pieces, and its `response.done` does not have them.
+  let currentTranscript = ''
+  let currentText = ''
 
   // Flipped by `teardownConnection`. Guards `sendEvent` so post-disconnect
   // calls (e.g. a React `useEffect` cleanup flushing queued events) are
@@ -569,6 +573,8 @@ async function createWebRTCConnection(
         // response.output_item.added for a message) can't reuse the previous
         // turn's id when `response.done` later inspects this flag.
         currentMessageId = null
+        currentTranscript = ''
+        currentText = ''
         currentMode = 'thinking'
         emit('mode_change', { mode: 'thinking' })
         break
@@ -578,6 +584,8 @@ async function createWebRTCConnection(
         if (item && readString(item, 'type') === 'message') {
           const id = readString(item, 'id')
           if (id !== undefined) currentMessageId = id
+          currentTranscript = ''
+          currentText = ''
         }
         break
       }
@@ -589,9 +597,10 @@ async function createWebRTCConnection(
       case 'response.audio_transcript.delta': {
         const delta = readString(event, 'delta')
         if (delta === undefined) break
+        currentTranscript += delta
         emit('transcript', {
           role: 'assistant',
-          transcript: delta,
+          transcript: currentTranscript,
           isFinal: false,
         })
         break
@@ -599,9 +608,12 @@ async function createWebRTCConnection(
 
       case 'response.output_audio_transcript.done':
       case 'response.audio_transcript.done': {
-        const transcript = readString(event, 'transcript')
-        if (transcript === undefined) break
-        emit('transcript', { role: 'assistant', transcript, isFinal: true })
+        currentTranscript = readString(event, 'transcript') ?? currentTranscript
+        emit('transcript', {
+          role: 'assistant',
+          transcript: currentTranscript,
+          isFinal: true,
+        })
         break
       }
 
@@ -611,9 +623,10 @@ async function createWebRTCConnection(
       case 'response.output_text.delta': {
         const delta = readString(event, 'delta')
         if (delta === undefined) break
+        currentText += delta
         emit('transcript', {
           role: 'assistant',
-          transcript: delta,
+          transcript: currentText,
           isFinal: false,
         })
         break
@@ -621,11 +634,10 @@ async function createWebRTCConnection(
 
       case 'response.text.done':
       case 'response.output_text.done': {
-        const text = readString(event, 'text')
-        if (text === undefined) break
+        currentText = readString(event, 'text') ?? currentText
         emit('transcript', {
           role: 'assistant',
-          transcript: text,
+          transcript: currentText,
           isFinal: true,
         })
         break
@@ -716,6 +728,18 @@ async function createWebRTCConnection(
                   message.parts.push({ type: 'text', content })
                 }
               }
+            }
+          }
+
+          if (message.parts.length === 0) {
+            if (currentTranscript) {
+              message.parts.push({
+                type: 'audio',
+                transcript: currentTranscript,
+              })
+            }
+            if (currentText) {
+              message.parts.push({ type: 'text', content: currentText })
             }
           }
 
