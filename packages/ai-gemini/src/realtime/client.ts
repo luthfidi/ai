@@ -208,8 +208,11 @@ export class GeminiLiveClient {
   private maxOutputTokens: number | undefined
   private functionDeclarations: Array<FunctionDeclaration> = []
 
+  // With `vadMode: 'manual'` the client marks the start and the end of a turn.
+  private isManualActivity = false
+  private isActivityOpen = false
+
   private readonly automaticActivityDetection = {
-    disabled: false,
     silence_duration_ms: 2000,
     prefix_padding_ms: 500,
     end_of_speech_sensitivity: EndSensitivity.END_SENSITIVITY_UNSPECIFIED,
@@ -313,6 +316,7 @@ export class GeminiLiveClient {
    */
   sendInitialSetupMessage(resume = false) {
     const tools = this.functionDeclarations
+    this.isActivityOpen = false
 
     const setup: NonNullable<LiveClientMessage['setup']> = {
       model: `models/${this.model}`,
@@ -343,7 +347,7 @@ export class GeminiLiveClient {
       tools: [{ functionDeclarations: tools }],
       realtimeInputConfig: {
         automaticActivityDetection: {
-          disabled: this.automaticActivityDetection.disabled,
+          disabled: this.isManualActivity,
           silenceDurationMs:
             this.automaticActivityDetection.silence_duration_ms,
           prefixPaddingMs: this.automaticActivityDetection.prefix_padding_ms,
@@ -419,6 +423,10 @@ export class GeminiLiveClient {
 
     if (config.temperature) {
       this.temperature = config.temperature
+    }
+
+    if (config.vadMode) {
+      this.isManualActivity = config.vadMode === 'manual'
     }
 
     if (config.voice) {
@@ -517,6 +525,26 @@ export class GeminiLiveClient {
     } else if (mimeType.startsWith('image/') || mimeType.startsWith('video/')) {
       this.sendMessage({ realtimeInput: { video: blob } })
     }
+  }
+
+  /** Call this before the audio of a turn. Only manual mode sends it. */
+  startActivity() {
+    if (!this.isManualActivity || !this.setupComplete) return
+    if (this.isActivityOpen) return
+    this.isActivityOpen = true
+    this.sendMessage({ realtimeInput: { activityStart: {} } })
+  }
+
+  /** Call this when the audio stops, so the server does not wait for more. */
+  endActivity() {
+    if (!this.setupComplete) return
+    if (!this.isManualActivity) {
+      this.sendMessage({ realtimeInput: { audioStreamEnd: true } })
+      return
+    }
+    if (!this.isActivityOpen) return
+    this.isActivityOpen = false
+    this.sendMessage({ realtimeInput: { activityEnd: {} } })
   }
 
   sendAudioMessage(base64PCM: string) {

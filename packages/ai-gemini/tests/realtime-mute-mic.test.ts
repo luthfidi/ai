@@ -15,6 +15,8 @@ vi.mock('../src/realtime/client', () => ({
     async connect() {}
     disconnect() {}
     sendAudioMessage() {}
+    startActivity() {}
+    endActivity() {}
   },
 }))
 

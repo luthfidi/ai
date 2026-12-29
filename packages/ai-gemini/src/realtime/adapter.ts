@@ -264,6 +264,7 @@ async function createWebSocketConnection(
 
     async startAudioCapture() {
       // Audio capture is established during connection setup
+      client.startActivity()
       audioStreamer.startAudioCapture()
       currentMode = 'listening'
       emit('mode_change', { mode: 'listening' })
@@ -271,6 +272,7 @@ async function createWebSocketConnection(
 
     stopAudioCapture() {
       audioStreamer.stopAudioCapture()
+      client.endActivity()
       currentMode = 'idle'
       emit('mode_change', { mode: 'idle' })
     },
