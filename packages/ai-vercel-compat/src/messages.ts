@@ -1,4 +1,4 @@
-import { isProviderExecutedToolCall } from '@tanstack/ai'
+import { isProviderExecutedToolCall, parseToolOutput } from '@tanstack/ai'
 import { getToolName, isToolUIPart } from 'ai'
 import type {
   ContentPart,
@@ -20,7 +20,7 @@ import type {
   UITools,
 } from 'ai'
 
-import { isRecord, parseJson } from './data-parts'
+import { isRecord, parseJson, toToolResult } from './data-parts'
 
 type AISDKPart = UIMessagePart<UIDataTypes, UITools>
 
@@ -84,10 +84,7 @@ function toolParts(
     const result: ToolResultPart = {
       type: 'tool-result',
       toolCallId: part.toolCallId,
-      content:
-        typeof part.output === 'string'
-          ? part.output
-          : JSON.stringify(part.output ?? null),
+      ...toToolResult(part.output),
       state: 'complete',
     }
     return [call, result]
@@ -182,12 +179,6 @@ function sourceToUrl(source: ContentPartSource): string {
   return source.type === 'data'
     ? `data:${source.mimeType};base64,${source.value}`
     : source.value
-}
-
-function toolOutput(content: ToolResultPart['content']): unknown {
-  if (typeof content !== 'string') return content
-  const parsed = parseJson(content)
-  return parsed === undefined ? content : parsed
 }
 
 /** The AI SDK approval fields that the TanStack tool-call part has no place for. */
@@ -345,7 +336,10 @@ function toAISDKParts(message: UIMessage): Array<AISDKPart> {
             ...base,
             ...resultMetadata,
             state: 'output-available',
-            output: toolOutput(result.content),
+            output:
+              typeof result.content === 'string'
+                ? parseToolOutput(result.content, result.metadata)
+                : result.content,
           })
         } else if (part.output !== undefined) {
           push({

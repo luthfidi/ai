@@ -5,6 +5,7 @@ import {
   getProviderExecutedMetadata,
   hashSchemaInput,
   normalizeApprovalSchema,
+  parseToolOutput,
   readInterruptBinding,
   validateWithStandardSchema,
   withInterruptBinding,
@@ -26,6 +27,7 @@ import {
   isDataChunk,
   isRecord,
   parseJson,
+  toToolResult,
 } from './data-parts'
 import type { AISDKApprovalFields, AISDKToolCallMetadata } from './messages'
 
@@ -65,13 +67,6 @@ export function tanstackField(metadata: unknown, key: string): unknown {
   return typeof tanstack === 'object' && tanstack !== null && key in tanstack
     ? Reflect.get(tanstack, key)
     : undefined
-}
-
-/** Tool output as the AI SDK client renders it: parsed JSON, else the text. */
-function parseOutput(content: string | ReadonlyArray<unknown>): unknown {
-  if (typeof content !== 'string') return content
-  const parsed = parseJson(content)
-  return parsed === undefined ? content : parsed
 }
 
 /** A tool call that `toUIMessageStream` has seen. */
@@ -359,7 +354,10 @@ export function toUIMessageStream(
             yield {
               type: 'tool-output-available',
               toolCallId: event.toolCallId,
-              output: parseOutput(event.content),
+              output:
+                typeof event.content === 'string'
+                  ? parseToolOutput(event.content, event.metadata)
+                  : event.content,
             }
           }
           break
@@ -1003,10 +1001,7 @@ export async function* fromUIMessageStream(
           type: EventType.TOOL_CALL_RESULT,
           messageId: `${chunk.toolCallId}-result`,
           toolCallId: chunk.toolCallId,
-          content:
-            typeof chunk.output === 'string'
-              ? chunk.output
-              : JSON.stringify(chunk.output ?? null),
+          ...toToolResult(chunk.output),
           role: 'tool',
         }
         break

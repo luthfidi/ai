@@ -34,6 +34,22 @@ export function parseJson(text: string): unknown {
 }
 
 /**
+ * An AI SDK tool output as TanStack tool result fields. A string gets the mark
+ * that `chat()` sets, so a reader does not parse `'42'` as a number.
+ */
+export function toToolResult(output: unknown): {
+  content: string
+  metadata?: { tanstack: { toolResultKind: 'text' } }
+} {
+  if (typeof output !== 'string')
+    return { content: JSON.stringify(output ?? null) }
+  return {
+    content: output,
+    metadata: { tanstack: { toolResultKind: 'text' } },
+  }
+}
+
+/**
  * Turns AG-UI activity, state and subagent events into AI SDK data chunks.
  * Each chunk has an `id`, so the AI SDK client replaces the data part in place
  * when the same `data-<name>` and `id` come again. Make one per stream.
