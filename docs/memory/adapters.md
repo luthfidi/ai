@@ -144,7 +144,7 @@ mem0 does extraction and ranking on its server. The adapter uses plain HTTP, so 
 | --- | --- | --- | --- |
 | `user` | `string` | `scope.userId`, then `'demo-user'` | mem0 `user_id`. |
 | `baseUrl` | `string` | `MEM0_URL` or `http://localhost:8000` | Server URL. |
-| `apiKey` | `string` | `MEM0_ADMIN_API_KEY` | Bearer token. |
+| `apiKey` | `string` | `MEM0_ADMIN_API_KEY` | API key, sent as `X-API-Key`. |
 | `rerank` | `boolean` | `true` | Ask mem0 to rerank search results. |
 | `threshold` | `number` | `0.1` | Minimum search score. |
 
@@ -154,7 +154,7 @@ import { mem0 } from '@tanstack/ai-memory/mem0'
 const memory = mem0({
   user: 'alice', // mem0 user_id
   baseUrl: 'https://mem0.internal', // default: MEM0_URL
-  apiKey: process.env.MEM0_ADMIN_API_KEY, // bearer token
+  apiKey: process.env.MEM0_ADMIN_API_KEY, // the server's ADMIN_API_KEY, or a user API key
   rerank: true, // rerank results
   threshold: 0.2, // stricter score floor
 })

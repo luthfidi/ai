@@ -32,7 +32,7 @@ Requires a running mem0 server (self-hosted or hosted). Point it via `baseUrl` (
 
 - `user` — mem0 `user_id` (falls back to `scope.userId`, then `'demo-user'`).
 - `baseUrl` — mem0 server URL (default `MEM0_URL` or `http://localhost:8000`).
-- `apiKey` — bearer token (default `MEM0_ADMIN_API_KEY`).
+- `apiKey` — API key, sent as `X-API-Key` (default `MEM0_ADMIN_API_KEY`).
 - `rerank` (default `true`), `threshold` (default `0.1`) — search tuning.
 
 **Scope fields:** requests send `user_id` and `run_id` (`scope.threadId`). `tenantId`

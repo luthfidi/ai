@@ -23,7 +23,7 @@ export interface Mem0Options {
   user?: string
   /** mem0 server URL. Defaults to `MEM0_URL` or `http://localhost:8000`. */
   baseUrl?: string
-  /** Bearer token. Defaults to `MEM0_ADMIN_API_KEY`. */
+  /** mem0 API key, sent as `X-API-Key`. Defaults to `MEM0_ADMIN_API_KEY`. */
   apiKey?: string
   /** Ask mem0 to rerank search results. Defaults to `true`. */
   rerank?: boolean
@@ -64,7 +64,8 @@ export function mem0(options: Mem0Options = {}): MemoryAdapter {
 
   function headers(): Record<string, string> {
     const h: Record<string, string> = { 'Content-Type': 'application/json' }
-    if (apiKey) h.Authorization = `Bearer ${apiKey}`
+    // mem0 reads API keys only here. It takes a bearer token for a login JWT.
+    if (apiKey) h['X-API-Key'] = apiKey
     return h
   }
 

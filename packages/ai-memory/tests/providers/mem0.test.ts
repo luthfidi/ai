@@ -10,6 +10,7 @@ import { mem0 } from '../../src/providers/mem0/index'
 interface FetchCall {
   url: string
   method: string
+  headers: Headers
   body: unknown
 }
 
@@ -26,7 +27,12 @@ function stubFetch(
     vi.fn(async (url: string, init?: RequestInit) => {
       const body =
         typeof init?.body === 'string' ? JSON.parse(init.body) : undefined
-      const call: FetchCall = { url, method: init?.method ?? 'GET', body }
+      const call: FetchCall = {
+        url,
+        method: init?.method ?? 'GET',
+        headers: new Headers(init?.headers),
+        body,
+      }
       calls.push(call)
       const res = handler(call)
       const ok = res.ok ?? true
@@ -42,6 +48,7 @@ function stubFetch(
 }
 
 afterEach(() => {
+  vi.unstubAllEnvs()
   vi.unstubAllGlobals()
 })
 
@@ -53,6 +60,33 @@ describe('mem0 factory', () => {
     expect(typeof adapter.save).toBe('function')
     expect(typeof adapter.inspect).toBe('function')
     expect(typeof adapter.listFacts).toBe('function')
+  })
+})
+
+describe('mem0 auth', () => {
+  // A mem0 server reads an API key only from `X-API-Key`. It takes a bearer
+  // token for a dashboard JWT and answers 401 when it is not one.
+  it('sends the API key in the X-API-Key header on every request', async () => {
+    const calls = stubFetch(() => ({ data: { results: [] } }))
+    const adapter = mem0({ baseUrl: 'http://mem0.test', apiKey: 'admin-key' })
+    const scope = { threadId: 's1', userId: 'u1' }
+
+    await adapter.recall(scope, 'where do I live')
+    await adapter.save(scope, { user: 'hi', assistant: 'hello' })
+    await adapter.listFacts?.(scope)
+
+    expect(calls).toHaveLength(3)
+    for (const call of calls) {
+      expect(call.headers.get('X-API-Key')).toBe('admin-key')
+      expect(call.headers.has('Authorization')).toBe(false)
+    }
+  })
+
+  it('sends no key when none is set', async () => {
+    vi.stubEnv('MEM0_ADMIN_API_KEY', '')
+    const calls = stubFetch(() => ({ data: { results: [] } }))
+    await mem0({ baseUrl: 'http://mem0.test' }).recall({ threadId: 's1' }, 'q')
+    expect(calls[0]?.headers.has('X-API-Key')).toBe(false)
   })
 })
 
