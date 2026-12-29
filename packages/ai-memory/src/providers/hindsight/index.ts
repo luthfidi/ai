@@ -49,7 +49,6 @@ export interface HindsightClientLike {
     bankId: string,
     opts: { limit: number },
   ) => Promise<{ items?: Array<Record<string, unknown>> }>
-  getBankProfile: (bankId: string) => Promise<unknown>
   deleteBank: (bankId: string) => Promise<unknown>
 }
 
@@ -198,14 +197,8 @@ export function hindsight(options: HindsightOptions = {}): MemoryAdapter {
       const bank = bankId(scope)
       try {
         const { client } = await getRuntime()
-        const [memories, profile] = await Promise.all([
-          client.listMemories(bank, { limit: 200 }),
-          client.getBankProfile(bank),
-        ])
-        return {
-          takenAt: new Date().toISOString(),
-          data: { memories, profile },
-        }
+        const memories = await client.listMemories(bank, { limit: 200 })
+        return { takenAt: new Date().toISOString(), data: { memories } }
       } catch (err) {
         return {
           takenAt: new Date().toISOString(),

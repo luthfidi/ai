@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   hindsight,
   makeHindsightTools,
@@ -26,7 +26,6 @@ function fakeRuntime(
     }),
     reflect: async () => ({ text: 'synthesized reflection' }),
     listMemories: async () => ({ items: [] }),
-    getBankProfile: async () => ({}),
     deleteBank: async () => ({}),
     ...overrides,
   }
@@ -41,6 +40,29 @@ describe('hindsight factory', () => {
     expect(typeof adapter.save).toBe('function')
     expect(typeof adapter.inspect).toBe('function')
     expect(typeof adapter.listFacts).toBe('function')
+  })
+})
+
+describe('hindsight inspect', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('returns the memories of a server that has no bank profile', async () => {
+    // Hindsight removed GET .../profile. The server answers 410.
+    vi.stubGlobal('fetch', async (input: RequestInfo | URL) => {
+      const { pathname } = new URL(new Request(input).url)
+      return pathname.endsWith('/memories/list')
+        ? Response.json({ items: [{ id: 'm1', text: 'Lives in Berlin' }] })
+        : Response.json({ detail: 'Removed.' }, { status: 410 })
+    })
+    const adapter = hindsight({ baseUrl: 'http://hindsight.test' })
+
+    const snapshot = await adapter.inspect?.({ threadId: 't1', userId: 'u1' })
+
+    expect(snapshot?.data).toMatchObject({
+      memories: { items: [{ id: 'm1', text: 'Lives in Berlin' }] },
+    })
   })
 })
 
