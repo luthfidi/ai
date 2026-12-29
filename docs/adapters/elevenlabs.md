@@ -194,6 +194,34 @@ const sfx = await generateAudio({
 console.log(music.audio, sfx.audio);
 ```
 
+To set the sections, lyrics, and lengths of a song, pass a `compositionPlan` in `modelOptions`. It replaces `prompt` and `duration`, and works with each music model:
+
+```typescript
+import { generateAudio } from "@tanstack/ai";
+import { elevenlabsAudio } from "@tanstack/ai-elevenlabs";
+
+const song = await generateAudio({
+  adapter: elevenlabsAudio("music_v2_5"),
+  prompt: "",
+  threadId: "thread-1",
+  modelOptions: {
+    compositionPlan: {
+      positiveGlobalStyles: ["upbeat pop", "female vocals"],
+      sections: [
+        {
+          sectionName: "Verse",
+          durationMs: 15000,
+          lines: ["Walking down an empty street"],
+        },
+        { sectionName: "Outro", durationMs: 8000 },
+      ],
+    },
+  },
+});
+
+console.log(song.audio);
+```
+
 See [Audio Generation](../media/audio-generation).
 
 ## Transcription

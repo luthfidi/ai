@@ -115,6 +115,54 @@ describe('elevenlabsAudio adapter — music', () => {
       ],
     })
   })
+
+  // `music_v2` and `music_v2_5` reject the `sections` form of `music_v1`.
+  it.each(['music_v2', 'music_v2_5'] as const)(
+    'sends the compositionPlan as chunks to %s',
+    async (model) => {
+      composeMock.mockResolvedValue(makeStream(new Uint8Array()))
+      const adapter = elevenlabsAudio(model, { apiKey: 'k' })
+
+      await adapter.generateAudio({
+        model,
+        prompt: '',
+        modelOptions: {
+          compositionPlan: {
+            positiveGlobalStyles: ['jazz'],
+            negativeGlobalStyles: ['dark'],
+            sections: [
+              {
+                sectionName: 'Verse',
+                positiveLocalStyles: ['soft vocals'],
+                negativeLocalStyles: ['drums'],
+                durationMs: 8000,
+                lines: ['hello', 'world'],
+              },
+              { sectionName: 'Outro' },
+            ],
+          },
+        },
+        logger: makeLogger(),
+      })
+
+      expect(composeMock.mock.calls[0]![0].composition_plan).toEqual({
+        chunks: [
+          {
+            text: '[Verse]\nhello\nworld',
+            duration_ms: 8000,
+            positive_styles: ['jazz', 'soft vocals'],
+            negative_styles: ['dark', 'drums'],
+          },
+          {
+            text: '[Outro]',
+            duration_ms: 10000,
+            positive_styles: ['jazz'],
+            negative_styles: ['dark'],
+          },
+        ],
+      })
+    },
+  )
 })
 
 describe('elevenlabsAudio adapter — sound effects', () => {

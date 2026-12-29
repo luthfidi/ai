@@ -12,7 +12,7 @@ import {
   isElevenLabsSoundEffectsModel,
 } from '../model-meta'
 import type { ElevenLabsClient } from '../client/index'
-import type { MusicPrompt } from '../generated/client/types'
+import type { CompositionPlan, MusicPrompt } from '../generated/client/types'
 import type {
   AudioGenerationOptions,
   AudioGenerationResult,
@@ -31,6 +31,7 @@ import type {
  * supplied, `prompt` is ignored by ElevenLabs.
  *
  * We mirror the SDK's camelCase naming. Lengths are in milliseconds.
+ * `music_v2` and `music_v2_5` have no global styles, so each section gets them.
  * @see https://elevenlabs.io/docs/api-reference/music/compose
  */
 export interface ElevenLabsMusicCompositionPlan {
@@ -66,7 +67,10 @@ export interface ElevenLabsMusicProviderOptions extends CommonAudioOptions {
   seed?: number
   /** Force the output to be purely instrumental (prompt-mode only). */
   forceInstrumental?: boolean
-  /** Strictly respect section durations in `compositionPlan`. */
+  /**
+   * Strictly respect section durations in `compositionPlan`. `music_v1` only:
+   * the newer models always do this.
+   */
   respectSectionsDurations?: boolean
 }
 
@@ -161,7 +165,12 @@ export class ElevenLabsAudioAdapter<
           ? { prompt: options.prompt }
           : {}),
         ...(music.compositionPlan
-          ? { composition_plan: toMusicPrompt(music.compositionPlan) }
+          ? {
+              composition_plan:
+                modelId === 'music_v1'
+                  ? toMusicPrompt(music.compositionPlan)
+                  : toChunkPlan(music.compositionPlan),
+            }
           : {}),
         ...(options.duration != null && !music.compositionPlan
           ? { music_length_ms: Math.round(options.duration * 1000) }
@@ -243,6 +252,24 @@ function toMusicPrompt(plan: ElevenLabsMusicCompositionPlan): MusicPrompt {
       negative_local_styles: section.negativeLocalStyles ?? [],
       duration_ms: section.durationMs ?? 10000,
       lines: section.lines ?? [],
+    })),
+  }
+}
+
+/** The plan for `music_v2` and later, which reject the `music_v1` form. */
+function toChunkPlan(plan: ElevenLabsMusicCompositionPlan): CompositionPlan {
+  return {
+    chunks: (plan.sections ?? []).map((section) => ({
+      text: [`[${section.sectionName}]`, ...(section.lines ?? [])].join('\n'),
+      duration_ms: section.durationMs ?? 10000,
+      positive_styles: [
+        ...(plan.positiveGlobalStyles ?? []),
+        ...(section.positiveLocalStyles ?? []),
+      ],
+      negative_styles: [
+        ...(plan.negativeGlobalStyles ?? []),
+        ...(section.negativeLocalStyles ?? []),
+      ],
     })),
   }
 }
