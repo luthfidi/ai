@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { journalReadStrategy } from '@tanstack/ai-sandbox'
 import { CLOUDFLARE_CAPS, CloudflareHandle } from '../src/handle'
 import type { Sandbox } from '@cloudflare/sandbox'
-import type { ExecResult } from '@tanstack/ai-sandbox'
+import type { ExecResult, SandboxFs } from '@tanstack/ai-sandbox'
 
 function lstatCommand(path: string): string {
   const quoted = `'${path.replace(/'/g, `'\\''`)}'`
@@ -175,6 +175,26 @@ function createLstatHandle(): CloudflareHandle {
 }
 
 describe('CloudflareHandle', () => {
+  it.each([
+    ['mkdir', (fs: SandboxFs) => fs.mkdir('dir')],
+    ['remove', (fs: SandboxFs) => fs.remove('file.txt')],
+    ['rename', (fs: SandboxFs) => fs.rename('a.txt', 'b.txt')],
+  ])('%s rejects when the command fails', async (name, run) => {
+    const sandbox = Object.assign(mockSandbox().sandbox, {
+      exec: () =>
+        Promise.resolve({
+          exitCode: 1,
+          stdout: '',
+          stderr: 'Permission denied\n',
+        }),
+    })
+    const handle = new CloudflareHandle('sbx-1', sandbox, '/workspace')
+
+    await expect(run(handle.fs)).rejects.toThrow(
+      `${name} failed: Permission denied`,
+    )
+  })
+
   it('parses lstat command output with size only for files', async () => {
     const handle = createLstatHandle()
     expect(await handle.fs.lstat!('/workspace/file')).toEqual({
