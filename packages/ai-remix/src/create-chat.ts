@@ -146,6 +146,7 @@ export function createChat<
     ...(options.interrupts !== undefined && {
       interrupts: options.interrupts,
     }),
+    ...(options.genUi !== undefined && { genUi: options.genUi }),
     onCustomEvent: (eventType, data, context) =>
       options.onCustomEvent?.(eventType, data, context),
     ...(options.streamProcessor !== undefined && {

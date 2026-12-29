@@ -121,6 +121,7 @@ export function useChat<
     ...(options.interrupts !== undefined && {
       interrupts: options.interrupts,
     }),
+    ...(options.genUi !== undefined && { genUi: options.genUi }),
     onCustomEvent: (eventType, data, context) =>
       options.onCustomEvent?.(eventType, data, context),
     ...(options.streamProcessor !== undefined && {
@@ -146,14 +147,21 @@ export function useChat<
   // Conditional spread: `updateOptions` declares strict-optional fields and
   // rejects explicit `undefined` under EOPT.
   watch(
-    () => [options.forwardedProps, options.context, options.queue] as const,
-    ([newForwardedProps, newContext, newQueue]) => {
+    () =>
+      [
+        options.forwardedProps,
+        options.context,
+        options.queue,
+        options.genUi,
+      ] as const,
+    ([newForwardedProps, newContext, newQueue, newGenUi]) => {
       client.updateOptions({
         ...(newForwardedProps !== undefined && {
           forwardedProps: newForwardedProps,
         }),
         context: newContext,
         ...(newQueue !== undefined && { queue: newQueue }),
+        ...(newGenUi !== undefined && { genUi: newGenUi }),
       })
     },
   )

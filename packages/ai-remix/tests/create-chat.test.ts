@@ -1,6 +1,7 @@
 import { EventType } from '@tanstack/ai/client'
 import { afterEach, describe, expect, expectTypeOf, it, vi } from 'vitest'
 import { ChatClient } from '@tanstack/ai-client'
+import { createGenUiChat } from '../../ai-client/tests/test-utils'
 import { createChat } from '../src/create-chat'
 import type { AnyClientTool } from '@tanstack/ai-client'
 import type { Handle } from 'remix/component'
@@ -77,6 +78,16 @@ function createConnection(chunks: Array<StreamChunk>) {
 }
 
 describe('createChat', () => {
+  it('sends the activity messages that a GenUI adapter asks for', async () => {
+    const { options, sentIds } = createGenUiChat()
+    const chat = createChat(createHandle().handle, options)
+
+    await chat.sendMessage('Change the form')
+
+    expect(sentIds()).toContain('surface-1')
+    expect(sentIds()).not.toContain('other-1')
+  })
+
   it('sends the current getter tools when a run starts', async () => {
     const { handle } = createHandle()
     const updateOptions = vi.spyOn(ChatClient.prototype, 'updateOptions')

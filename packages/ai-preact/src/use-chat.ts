@@ -164,6 +164,9 @@ export function useChat<
         ...(initialOptions.interrupts !== undefined && {
           interrupts: initialOptions.interrupts,
         }),
+        ...(initialOptions.genUi !== undefined && {
+          genUi: initialOptions.genUi,
+        }),
         ...(options.streamProcessor !== undefined && {
           streamProcessor: options.streamProcessor,
         }),
@@ -217,8 +220,15 @@ export function useChat<
       }),
       context: options.context,
       ...(options.queue !== undefined && { queue: options.queue }),
+      ...(options.genUi !== undefined && { genUi: options.genUi }),
     })
-  }, [client, options.forwardedProps, options.context, options.queue])
+  }, [
+    client,
+    options.forwardedProps,
+    options.context,
+    options.queue,
+    options.genUi,
+  ])
 
   useEffect(() => {
     if (options.tools !== undefined) {

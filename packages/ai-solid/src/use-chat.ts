@@ -121,6 +121,7 @@ export function useChat<
       ...(options.interrupts !== undefined && {
         interrupts: options.interrupts,
       }),
+      ...(options.genUi !== undefined && { genUi: options.genUi }),
       onCustomEvent: (eventType, data, context) =>
         options.onCustomEvent?.(eventType, data, context),
       ...(options.streamProcessor !== undefined && {
@@ -160,6 +161,7 @@ export function useChat<
       }),
       context: options.context,
       ...(options.queue !== undefined && { queue: options.queue }),
+      ...(options.genUi !== undefined && { genUi: options.genUi }),
     })
   })
 

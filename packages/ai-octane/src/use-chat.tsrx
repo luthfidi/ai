@@ -168,6 +168,7 @@ export function useChat<
       ...(initialOptions.interrupts !== undefined && {
         interrupts: initialOptions.interrupts,
       }),
+      ...(initialOptions.genUi !== undefined && { genUi: initialOptions.genUi }),
       onCustomEvent: (eventType, data, context) => {
         runOrQueueForActiveInstance(() => {
           optionsRef.current.onCustomEvent?.(eventType, data, context)
@@ -279,6 +280,12 @@ export function useChat<
       client.updateOptions({ queue: options.queue })
     }
   }, [client, options.queue])
+
+  useEffect(() => {
+    if (options.genUi !== undefined) {
+      client.updateOptions({ genUi: options.genUi })
+    }
+  }, [client, options.genUi])
 
   useEffect(() => {
     if (options.live) {

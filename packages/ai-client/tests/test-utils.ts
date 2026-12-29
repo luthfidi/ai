@@ -365,3 +365,41 @@ export function createThinkingChunks(
 
   return chunks
 }
+
+/**
+ * A chat with two activity messages and a GenUI adapter that asks for one of
+ * them. `sentIds()` gives the ids of the messages in the first request.
+ */
+export function createGenUiChat() {
+  let sent: Array<UIMessage | ModelMessage> | undefined
+  const activity = (id: string, activityType: string): UIMessage => ({
+    id,
+    role: 'activity',
+    parts: [{ type: 'activity', activityType, content: { surfaceId: id } }],
+  })
+  return {
+    options: {
+      threadId: 'thread-1',
+      connection: createMockConnectionAdapter({
+        chunks: createTextChunks('done', 'asst-1'),
+        onConnect: (messages) => {
+          sent ??= messages
+        },
+      }),
+      initialMessages: [
+        activity('surface-1', 'surface-ui'),
+        activity('other-1', 'other-ui'),
+      ],
+      genUi: [
+        {
+          name: 'surface-adapter',
+          client: {
+            sendActivityTypes: ['surface-ui'],
+            extractSurfaces: () => [],
+          },
+        },
+      ],
+    },
+    sentIds: () => sent?.map((m) => ('id' in m ? m.id : undefined)),
+  }
+}
