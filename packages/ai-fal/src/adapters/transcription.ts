@@ -1,4 +1,5 @@
 import { BaseTranscriptionAdapter } from '@tanstack/ai/adapters'
+import { base64ToArrayBuffer } from '@tanstack/ai-utils'
 import {
   createAdapterFalClient,
   dataUrlToBlob,
@@ -104,12 +105,18 @@ export class FalTranscriptionAdapter<
     // The fal client auto-uploads Blob/File inputs via storage.upload, but
     // passes strings through unchanged — so a `data:` URL would reach fal's
     // API and get rejected with a 422 "Unsupported data URL". Decode data
-    // URLs to a Blob up front so the auto-upload path handles them.
+    // URLs and plain base64 to a Blob up front so the auto-upload path
+    // handles them.
     let audioInput: string | Blob | File
     if (options.audio instanceof ArrayBuffer) {
       audioInput = new Blob([options.audio])
-    } else if (typeof options.audio === 'string') {
-      audioInput = dataUrlToBlob(options.audio) ?? options.audio
+    } else if (
+      typeof options.audio === 'string' &&
+      !/^https?:\/\//i.test(options.audio)
+    ) {
+      audioInput =
+        dataUrlToBlob(options.audio) ??
+        new Blob([base64ToArrayBuffer(options.audio)])
     } else {
       audioInput = options.audio
     }

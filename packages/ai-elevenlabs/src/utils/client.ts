@@ -135,7 +135,7 @@ export async function readStreamToArrayBuffer(
  * Decode a `data:` URL into a Blob for upload to the ElevenLabs STT API
  * (which only accepts multipart files or https URLs). Supports base64 and
  * URL-encoded payloads. Returns `undefined` for non-data-URL strings so the
- * caller can fall through to treating the input as an https URL.
+ * caller can handle the other string forms.
  */
 export function dataUrlToBlob(value: string): Blob | undefined {
   if (!value.startsWith('data:')) return undefined

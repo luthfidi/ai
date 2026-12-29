@@ -122,6 +122,23 @@ describe('Fal Transcription Adapter', () => {
     expect((options.input.audio_url as Blob).type).toBe('audio/webm')
   })
 
+  it('decodes a plain base64 audio input to a Blob', async () => {
+    mockSubscribe.mockResolvedValueOnce({
+      data: { text: 'Hi.' },
+      requestId: 'req-base64-1',
+    })
+
+    await generateTranscription({
+      threadId: 'thread-1',
+      adapter: createAdapter(),
+      audio: btoa('fake-audio'),
+    })
+
+    const [, options] = mockSubscribe.mock.calls[0]!
+    expect(options.input.audio_url).toBeInstanceOf(Blob)
+    expect(await (options.input.audio_url as Blob).text()).toBe('fake-audio')
+  })
+
   it('passes http URL strings through unchanged', async () => {
     mockSubscribe.mockResolvedValueOnce({
       data: { text: 'Hi.' },

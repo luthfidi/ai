@@ -1,4 +1,5 @@
 import { BaseTranscriptionAdapter } from '@tanstack/ai/adapters'
+import { base64ToArrayBuffer } from '@tanstack/ai-utils'
 import { dataUrlToBlob, generateId } from '../utils/client'
 import { createElevenLabsClient } from '../client/index'
 import type { ElevenLabsClient } from '../client/index'
@@ -247,9 +248,10 @@ function normalizeAudioInput(
     return { kind: 'file', value: new Blob([audio]) }
   }
   if (typeof audio === 'string') {
-    const blob = dataUrlToBlob(audio)
-    if (blob) return { kind: 'file', value: blob }
-    return { kind: 'url', value: audio }
+    if (/^https?:\/\//i.test(audio)) return { kind: 'url', value: audio }
+    // A string that is not a URL or a data URL is base64.
+    const blob = dataUrlToBlob(audio) ?? new Blob([base64ToArrayBuffer(audio)])
+    return { kind: 'file', value: blob }
   }
   // Blob or File both fit the SDK's `Uploadable` contract.
   return { kind: 'file', value: audio }
