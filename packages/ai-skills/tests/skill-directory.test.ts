@@ -44,6 +44,22 @@ describe('skillDirectory', () => {
     expect(await source.load('bar')).toContain('Body.')
     await expect(source.load('foo')).rejects.toThrow('no skill named "foo"')
   })
+
+  it('reads a skill file with a lowercase name', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'ai-skills-'))
+    tempDirs.push(root)
+    await mkdir(join(root, 'foo'))
+    await writeFile(
+      join(root, 'foo', 'skill.md'),
+      '---\nname: foo\ndescription: lowercase file\n---\n\nBody.\n',
+    )
+    const source = skillDirectory(root)
+    expect((await source.list()).map((s) => s.name)).toEqual(['foo'])
+    expect(await source.load('foo')).toContain('Body.')
+    expect((await generateCatalog(root)).skills.map((s) => s.name)).toEqual([
+      'foo',
+    ])
+  })
 })
 
 describe('generateCatalog', () => {

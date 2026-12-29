@@ -6,7 +6,7 @@
 import { readFile, readdir, realpath, stat } from 'node:fs/promises'
 import { basename, join, relative, sep } from 'node:path'
 import { stableJson } from '@tanstack/ai'
-import { walkSkillDirs } from '../walk'
+import { SKILL_FILE, walkSkillDirs } from '../walk'
 import { parseSkill, stripFrontmatter } from '../parse'
 import { assertSafeResourcePath, stableHash } from '../util'
 import type { Dirent } from 'node:fs'
@@ -30,6 +30,22 @@ const nodeLister: ListDir = async (dir) => {
     path: join(dir, e.name),
     type: e.isDirectory() ? 'dir' : 'file',
   }))
+}
+
+/**
+ * The path of the skill file in `dir`. The walk accepts the file name in any
+ * case, such as `skill.md`, and a Linux file system is case-sensitive.
+ */
+async function skillFilePath(dir: string): Promise<string> {
+  const names = await readdir(dir)
+  const name = names.includes(SKILL_FILE)
+    ? SKILL_FILE
+    : names.find((n) => n.toLowerCase() === SKILL_FILE.toLowerCase())
+  return join(dir, name ?? SKILL_FILE)
+}
+
+async function readSkillFile(dir: string): Promise<string> {
+  return readFile(await skillFilePath(dir), 'utf8')
 }
 
 /** Recursively collect file paths under `dir`, relative to `root`. */
@@ -82,9 +98,7 @@ export function skillDirectory(
     for (const r of roots) {
       const dirs = await walkSkillDirs(nodeLister, r, { maxDepth })
       for (const d of dirs) {
-        const raw = await readFile(join(d.dir, 'SKILL.md'), 'utf8').catch(
-          () => undefined,
-        )
+        const raw = await readSkillFile(d.dir).catch(() => undefined)
         if (raw === undefined) continue
         try {
           const parsed = parseSkill(raw, {
@@ -114,7 +128,9 @@ export function skillDirectory(
       const map = await scan()
       const parts: Array<string> = []
       for (const [name, dir] of [...map].sort()) {
-        const s = await stat(join(dir, 'SKILL.md')).catch(() => undefined)
+        const s = await skillFilePath(dir)
+          .then((path) => stat(path))
+          .catch(() => undefined)
         parts.push(`${name}:${s?.mtimeMs ?? 0}:${s?.size ?? 0}`)
       }
       return stableHash(parts.join('|'))
@@ -123,9 +139,7 @@ export function skillDirectory(
       const map = await scan()
       const out: Array<SkillMetadata> = []
       for (const [, dir] of map) {
-        const raw = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(
-          () => undefined,
-        )
+        const raw = await readSkillFile(dir).catch(() => undefined)
         if (raw === undefined) continue
         try {
           out.push(parseSkill(raw, { dirName: basename(dir), strict }).metadata)
@@ -137,7 +151,7 @@ export function skillDirectory(
       }
       return out
     },
-    load: async (name) => readFile(join(await dirOf(name), 'SKILL.md'), 'utf8'),
+    load: async (name) => readSkillFile(await dirOf(name)),
     listResources: async (name) => {
       const dir = await dirOf(name)
       const files: Array<string> = []
@@ -200,9 +214,7 @@ export async function generateCatalog(
     for (const { dir } of await walkSkillDirs(nodeLister, r, {
       maxDepth: options.maxDepth,
     })) {
-      const raw = await readFile(join(dir, 'SKILL.md'), 'utf8').catch(
-        () => undefined,
-      )
+      const raw = await readSkillFile(dir).catch(() => undefined)
       if (raw === undefined) continue
       let meta
       try {
@@ -270,7 +282,7 @@ export function skillsCatalogPlugin(
           for (const d of await walkSkillDirs(nodeLister, r, {
             maxDepth: options.maxDepth,
           })) {
-            this.addWatchFile(join(d.dir, 'SKILL.md'))
+            this.addWatchFile(await skillFilePath(d.dir))
           }
         }
       }
