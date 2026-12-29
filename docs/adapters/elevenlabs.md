@@ -258,7 +258,9 @@ The package exports the lists as `ELEVENLABS_TTS_MODELS`, `ELEVENLABS_AUDIO_MODE
 
 ### Agent overrides
 
-To change the agent for one session, set `overrides` when you make the token. Your dashboard settings do not change:
+To change the agent for one session, set `overrides` when you make the token. Your dashboard settings do not change.
+
+First, turn on each override that you use in the security settings of the agent. ElevenLabs returns an error for an override that is not turned on.
 
 ```typescript
 import { realtimeToken } from "@tanstack/ai";

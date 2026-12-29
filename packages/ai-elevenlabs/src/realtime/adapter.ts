@@ -5,6 +5,7 @@ import type {
   AudioVisualization,
   RealtimeAdapter,
   RealtimeConnection,
+  RealtimeConnectOptions,
   RealtimeEvent,
   RealtimeEventHandler,
   RealtimeMessage,
@@ -45,13 +46,34 @@ export function elevenlabsRealtime(
     async connect(
       token: RealtimeToken,
       clientToolDefs?: ReadonlyArray<AnyClientTool>,
+      connectOptions?: RealtimeConnectOptions,
     ): Promise<RealtimeConnection> {
       logger.request(`activity=realtime provider=elevenlabs`, {
         provider: 'elevenlabs',
       })
-      return createElevenLabsConnection(token, options, logger, clientToolDefs)
+      return createElevenLabsConnection(
+        token,
+        options,
+        logger,
+        clientToolDefs,
+        connectOptions,
+      )
     },
   }
+}
+
+/** Reads the agent overrides that `elevenlabsRealtimeToken()` put in the token. */
+function overridesFromToken({ config }: RealtimeToken) {
+  const { voice, instructions, providerOptions } = config
+  const { firstMessage, language } = providerOptions ?? {}
+  const agent = {
+    ...(instructions !== undefined && { prompt: { prompt: instructions } }),
+    ...(firstMessage !== undefined && { firstMessage }),
+    ...(language !== undefined && { language }),
+  }
+  const tts = { ...(voice !== undefined && { voiceId: voice }) }
+  const isEmpty = Object.keys({ ...agent, ...tts }).length === 0
+  return isEmpty ? undefined : { agent, tts }
 }
 
 /**
@@ -62,6 +84,7 @@ async function createElevenLabsConnection(
   _options: ElevenLabsRealtimeOptions,
   logger: InternalLogger,
   clientToolDefs?: ReadonlyArray<AnyClientTool>,
+  connectOptions?: RealtimeConnectOptions,
 ): Promise<RealtimeConnection> {
   const eventHandlers = new Map<RealtimeEvent, Set<RealtimeEventHandler<any>>>()
   let conversation: Awaited<
@@ -180,6 +203,9 @@ async function createElevenLabsConnection(
     },
   }
 
+  const overrides = overridesFromToken(token)
+  if (overrides) sessionOptions.overrides = overrides
+
   // Only add clientTools if we have any
   if (Object.keys(elevenLabsClientTools).length > 0) {
     sessionOptions.clientTools = elevenLabsClientTools
@@ -198,6 +224,9 @@ async function createElevenLabsConnection(
     throw error
   }
 
+  // The SDK always opens the microphone, so mute it until the app starts it.
+  if (connectOptions?.autoCapture === false) conversation.setMicMuted(true)
+
   // Connection implementation
   const connection: RealtimeConnection = {
     async disconnect() {
@@ -209,13 +238,13 @@ async function createElevenLabsConnection(
     },
 
     async startAudioCapture() {
-      // ElevenLabs SDK handles audio capture automatically
-      // This is called when the session starts
+      // The SDK opened the microphone when the session started
+      conversation?.setMicMuted(false)
       emit('mode_change', { mode: 'listening' })
     },
 
     stopAudioCapture() {
-      // ElevenLabs SDK handles this
+      conversation?.setMicMuted(true)
       emit('mode_change', { mode: 'idle' })
     },
 

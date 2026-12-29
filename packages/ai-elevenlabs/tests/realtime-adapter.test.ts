@@ -15,10 +15,12 @@ type CapturedSessionOptions = {
   onConnect?: () => void
   onMessage?: (msg: { message: string; source: 'user' | 'ai' }) => void
   clientTools?: Record<string, (params: Record<string, unknown>) => unknown>
+  overrides?: unknown
 }
 
 // Capture the session options passed to Conversation.startSession
 let capturedSessionOptions: CapturedSessionOptions = {}
+const setMicMuted = vi.hoisted(() => vi.fn())
 
 vi.mock('@elevenlabs/client', () => ({
   Conversation: {
@@ -29,6 +31,7 @@ vi.mock('@elevenlabs/client', () => ({
       return {
         endSession: vi.fn(),
         sendUserMessage: vi.fn(),
+        setMicMuted,
         getInputVolume: () => 0,
         getOutputVolume: () => 0,
         getInputByteFrequencyData: () => new Uint8Array(128),
@@ -43,6 +46,7 @@ import { elevenlabsRealtime } from '../src/realtime/adapter'
 describe('elevenlabsRealtime adapter', () => {
   beforeEach(() => {
     capturedSessionOptions = {}
+    setMicMuted.mockClear()
   })
 
   const fakeToken = {
@@ -233,6 +237,73 @@ describe('elevenlabsRealtime adapter', () => {
       await createConnection()
 
       expect(capturedSessionOptions.clientTools).toBeUndefined()
+    })
+  })
+
+  describe('agent overrides', () => {
+    it('should pass the overrides of the token to the session', async () => {
+      await elevenlabsRealtime().connect({
+        ...fakeToken,
+        // The config that elevenlabsRealtimeToken({ overrides }) makes.
+        config: {
+          voice: 'voice_1',
+          instructions: 'Talk like a pirate.',
+          providerOptions: {
+            agentId: 'agent_1',
+            firstMessage: 'Ahoy!',
+            language: 'en',
+          },
+        },
+      })
+
+      expect(capturedSessionOptions.overrides).toEqual({
+        agent: {
+          prompt: { prompt: 'Talk like a pirate.' },
+          firstMessage: 'Ahoy!',
+          language: 'en',
+        },
+        tts: { voiceId: 'voice_1' },
+      })
+    })
+
+    it('should pass only the overrides that are set', async () => {
+      await elevenlabsRealtime().connect({
+        ...fakeToken,
+        config: { providerOptions: { agentId: 'agent_1', firstMessage: '' } },
+      })
+
+      expect(capturedSessionOptions.overrides).toEqual({
+        agent: { firstMessage: '' },
+        tts: {},
+      })
+    })
+
+    it('should not send overrides when the token has none', async () => {
+      await elevenlabsRealtime().connect({
+        ...fakeToken,
+        config: { providerOptions: { agentId: 'agent_1' } },
+      })
+
+      expect(capturedSessionOptions).not.toHaveProperty('overrides')
+    })
+  })
+
+  describe('microphone', () => {
+    it('should mute the microphone while capture is stopped', async () => {
+      const connection = await createConnection()
+
+      connection.stopAudioCapture()
+      expect(setMicMuted.mock.calls).toEqual([[true]])
+      await connection.startAudioCapture()
+      expect(setMicMuted.mock.calls).toEqual([[true], [false]])
+    })
+
+    it('should start muted with autoCapture false', async () => {
+      await elevenlabsRealtime().connect(fakeToken, undefined, {
+        autoCapture: false,
+      })
+
+      expect(setMicMuted.mock.calls).toEqual([[true]])
     })
   })
 })
