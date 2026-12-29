@@ -127,6 +127,10 @@ async function createWebRTCConnection(
   // Current state
   let currentMode: RealtimeMode = 'idle'
   let currentMessageId: string | null = null
+  // With `vadMode: 'manual'` the server does not detect the end of a turn, so
+  // the client sends the turn when capture stops.
+  let isManualTurn = false
+  let isCapturing = false
 
   // Helper to emit events (defined early so it can be used during setup)
   function emit<TEvent extends RealtimeEvent>(
@@ -360,12 +364,20 @@ async function createWebRTCConnection(
       // enables the tracks and signals listening mode
       // A stop during the microphone prompt wins: stay idle.
       if (!(await transport.startAudioCapture())) return
+      // Drop the audio from before this turn.
+      if (isManualTurn) sendEvent({ type: 'input_audio_buffer.clear' })
+      isCapturing = true
       currentMode = 'listening'
       emit('mode_change', { mode: 'listening' })
     },
 
     stopAudioCapture() {
       transport.stopAudioCapture()
+      if (isManualTurn && isCapturing) {
+        sendEvent({ type: 'input_audio_buffer.commit' })
+        sendEvent({ type: 'response.create' })
+      }
+      isCapturing = false
       currentMode = 'idle'
       emit('mode_change', { mode: 'idle' })
     },
@@ -430,6 +442,7 @@ async function createWebRTCConnection(
         )
       }
 
+      if (config.vadMode) isManualTurn = config.vadMode === 'manual'
       sendEvent({
         type: 'session.update',
         session: buildSessionUpdate(config),
