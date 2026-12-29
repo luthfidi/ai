@@ -154,44 +154,48 @@ export function indexedDBPersistence(
         return
       }
 
-      let request: IDBOpenDBRequest
-      let openFailed = false
-      try {
-        request = factory.open(databaseName)
-      } catch (error) {
-        reject(error)
-        return
-      }
+      const open = (version?: number) => {
+        const request = factory.open(databaseName, version)
+        let openFailed = false
 
-      request.onupgradeneeded = () => {
-        if (!request.result.objectStoreNames.contains(objectStoreName)) {
-          request.result.createObjectStore(objectStoreName)
+        request.onupgradeneeded = () => {
+          if (!request.result.objectStoreNames.contains(objectStoreName)) {
+            request.result.createObjectStore(objectStoreName)
+          }
+        }
+        request.onerror = () => {
+          openFailed = true
+          reject(request.error ?? new Error(`Failed to open ${databaseName}.`))
+        }
+        request.onblocked = () => {
+          openFailed = true
+          reject(
+            new Error(
+              `Opening IndexedDB database "${databaseName}" was blocked.`,
+            ),
+          )
+        }
+        request.onsuccess = () => {
+          const database = request.result
+          if (openFailed) {
+            database.close()
+            return
+          }
+          if (!database.objectStoreNames.contains(objectStoreName)) {
+            // The database exists, but without this store. IndexedDB can add a
+            // store only when the version goes up.
+            database.close()
+            open(database.version + 1)
+            return
+          }
+          database.onversionchange = () => {
+            database.close()
+            databasePromise = undefined
+          }
+          resolve(database)
         }
       }
-      request.onerror = () => {
-        openFailed = true
-        reject(request.error ?? new Error(`Failed to open ${databaseName}.`))
-      }
-      request.onblocked = () => {
-        openFailed = true
-        reject(
-          new Error(
-            `Opening IndexedDB database "${databaseName}" was blocked.`,
-          ),
-        )
-      }
-      request.onsuccess = () => {
-        const database = request.result
-        if (openFailed) {
-          database.close()
-          return
-        }
-        database.onversionchange = () => {
-          database.close()
-          databasePromise = undefined
-        }
-        resolve(database)
-      }
+      open()
     }).catch((error: unknown) => {
       databasePromise = undefined
       throw error
