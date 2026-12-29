@@ -151,15 +151,27 @@ export class CloudflareTextAdapter<
   /**
    * Workers AI validates `messages[].content` as a string, so a tool-call-only
    * assistant turn (which OpenAI accepts as `content: null`) is sent as `''`.
+   *
+   * Its models read the thinking of earlier turns from `reasoning`. A
+   * third-party model behind AI Gateway can reject that field, so only `@cf/`
+   * models get it. Redacted thinking has no text, so it is left out.
    */
   protected override convertMessage(
     message: ModelMessage,
   ): ChatCompletionMessageParam {
     const converted = super.convertMessage(message)
-    if (converted.role === 'assistant' && converted.content == null) {
-      return { ...converted, content: '' }
+    if (converted.role !== 'assistant') return converted
+    const thinking = this.model.startsWith('@cf/')
+      ? (message.thinking ?? [])
+          .filter((part) => !part.redacted)
+          .map((part) => part.content)
+          .join('')
+      : ''
+    return {
+      ...converted,
+      content: converted.content ?? '',
+      ...(thinking && { reasoning: thinking }),
     }
-    return converted
   }
 
   /**

@@ -284,7 +284,7 @@
           "label": "Thinking & Reasoning",
           "to": "chat/thinking-content",
           "addedAt": "2026-04-15",
-          "updatedAt": "2026-12-27"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Reasoning",
@@ -2114,7 +2114,7 @@
           "label": "Cloudflare",
           "to": "adapters/cloudflare",
           "addedAt": "2026-09-03",
-          "updatedAt": "2026-11-02"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Neon AI Gateway",

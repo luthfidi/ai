@@ -579,7 +579,7 @@ const stream = chat({
 
 ### Reasoning
 
-`reasoning` goes out as `reasoning_effort`. `off` sends `null`, which turns thinking off. Reasoning models stream their thinking as `reasoning_content`, which you get as `REASONING_*` events.
+`reasoning` goes out as `reasoning_effort`. `off` sends `null`, which turns thinking off. Reasoning models stream their thinking as `reasoning_content`, which you get as `REASONING_*` events. The next request sends the thinking back to a `@cf/` model.
 
 Some models and their levels:
 
