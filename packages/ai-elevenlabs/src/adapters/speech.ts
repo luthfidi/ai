@@ -157,6 +157,7 @@ export class ElevenLabsSpeechAdapter<
         ...(effectiveOutputFormat
           ? { output_format: effectiveOutputFormat }
           : {}),
+        ...(enableLogging != null ? { enable_logging: enableLogging } : {}),
       }
       const base = {
         model_id: this.model,
@@ -165,6 +166,11 @@ export class ElevenLabsSpeechAdapter<
         ...(applyTextNormalization
           ? { apply_text_normalization: applyTextNormalization }
           : {}),
+        ...(previousText ? { previous_text: previousText } : {}),
+        ...(previousRequestIds
+          ? { previous_request_ids: previousRequestIds }
+          : {}),
+        ...(nextRequestIds ? { next_request_ids: nextRequestIds } : {}),
       }
 
       // Four endpoints, picked by (turns?, timestamps?). The dialogue pair
@@ -178,6 +184,7 @@ export class ElevenLabsSpeechAdapter<
         const dialogue = {
           ...base,
           inputs,
+          ...(nextText ? { future_text: nextText } : {}),
           ...(voiceSettings?.stability != null
             ? { settings: { stability: voiceSettings.stability } }
             : {}),
@@ -228,28 +235,19 @@ export class ElevenLabsSpeechAdapter<
           : options.speed != null
             ? { voice_settings: { speed: options.speed } }
             : {}),
-        ...(previousText ? { previous_text: previousText } : {}),
         ...(nextText ? { next_text: nextText } : {}),
-        ...(previousRequestIds
-          ? { previous_request_ids: previousRequestIds }
-          : {}),
-        ...(nextRequestIds ? { next_request_ids: nextRequestIds } : {}),
         ...(applyLanguageTextNormalization != null
           ? {
               apply_language_text_normalization: applyLanguageTextNormalization,
             }
           : {}),
       }
-      const singleQuery: ElevenLabsQuery = {
-        ...query,
-        ...(enableLogging != null ? { enable_logging: enableLogging } : {}),
-      }
 
       if (options.timestamps) {
         const response = await this.client.textToSpeech.convertWithTimestamps(
           voiceId,
           single,
-          singleQuery,
+          query,
           requestOptions,
         )
         return {
@@ -266,7 +264,7 @@ export class ElevenLabsSpeechAdapter<
         voiceId,
         single,
         {
-          ...singleQuery,
+          ...query,
           ...(optimizeStreamingLatency != null
             ? { optimize_streaming_latency: optimizeStreamingLatency }
             : {}),

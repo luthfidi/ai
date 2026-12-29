@@ -409,6 +409,43 @@ describe('elevenlabsSpeech adapter', () => {
       expect(result.format).toBe('wav')
     })
 
+    it.each([false, true])(
+      'sends the logging and context options with turns (timestamps: %s)',
+      async (timestamps) => {
+        dialogueConvertMock.mockResolvedValue(makeStream(new Uint8Array([7])))
+        dialogueConvertWithTimestampsMock.mockResolvedValue({
+          audioBase64: 'QUJD',
+        })
+        const adapter = elevenlabsSpeech('eleven_v3', { apiKey: 'k' })
+
+        await adapter.generateSpeech({
+          model: 'eleven_v3',
+          text: 'Knock knock\nWho is there?',
+          turns: TURNS,
+          timestamps,
+          modelOptions: {
+            enableLogging: false,
+            previousText: 'before',
+            nextText: 'after',
+            previousRequestIds: ['req-1'],
+            nextRequestIds: ['req-3'],
+          },
+          logger: makeLogger(),
+        })
+
+        const mock = timestamps
+          ? dialogueConvertWithTimestampsMock
+          : dialogueConvertMock
+        expect(mock.mock.calls[0]![0]).toMatchObject({
+          previous_text: 'before',
+          future_text: 'after',
+          previous_request_ids: ['req-1'],
+          next_request_ids: ['req-3'],
+        })
+        expect(mock.mock.calls[0]![1]).toEqual({ enable_logging: false })
+      },
+    )
+
     it('does not need a voice when turns carry their own', async () => {
       dialogueConvertMock.mockResolvedValue(makeStream(new Uint8Array()))
       const adapter = elevenlabsSpeech('eleven_v3', { apiKey: 'k' })
