@@ -510,6 +510,7 @@ Some very new models, for example `fal-ai/gemini-3.1-flash-tts`, `fal-ai/minimax
 | Named | `"landscape_16_9"` | `image_size: "landscape_16_9"` |
 | Width x height | `"1536x1024"` | `image_size: "1536x1024"` |
 | Ratio and resolution | `"16:9_4K"` | `aspect_ratio: "16:9"`, `resolution: "4K"` |
+| Automatic ratio and resolution | `"auto_4K"` | `aspect_ratio: "auto"`, `resolution: "4K"` (Seedream: `image_size: "auto_4K"`) |
 | Ratio only | `"16:9"` | `aspect_ratio: "16:9"` |
 
 Named sizes change by model.

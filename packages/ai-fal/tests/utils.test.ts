@@ -124,6 +124,19 @@ describe('mapSizeToFalFormat', () => {
     })
   })
 
+  it('emits aspect_ratio + resolution for an auto ratio with a resolution', () => {
+    expect(mapSizeToFalFormat('auto_4K', 'fal-ai/nano-banana-pro')).toEqual({
+      aspect_ratio: 'auto',
+      resolution: '4K',
+    })
+  })
+
+  it('keeps auto_4K as an image_size of Seedream', () => {
+    expect(
+      mapSizeToFalFormat('auto_4K', 'fal-ai/bytedance/seedream/v4/edit'),
+    ).toEqual({ image_size: 'auto_4K' })
+  })
+
   it('emits only aspect_ratio for bare aspect-ratio strings', () => {
     const result = mapSizeToFalFormat('16:9') as Record<string, unknown>
     expect(result).toEqual({ aspect_ratio: '16:9' })
