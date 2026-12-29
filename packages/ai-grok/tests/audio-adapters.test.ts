@@ -394,6 +394,24 @@ describe('GrokTranscriptionAdapter', () => {
     expect(form.get('format')).toBe('true')
   })
 
+  it('sends the file after all other form fields', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(mockSTTResponse({ text: 'hi', language: 'en' }))
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    await generateTranscription({
+      threadId: 'thread-1',
+      adapter: new GrokTranscriptionAdapter({ apiKey: 'xai-test' }, 'grok-stt'),
+      audio: new Blob([new Uint8Array([1])], { type: 'audio/mpeg' }),
+      language: 'en',
+      modelOptions: { inverse_text_normalization: true, diarize: true },
+    })
+
+    const form = fetchMock.mock.calls[0]![1]!.body as FormData
+    expect([...form.keys()]).toEqual(['language', 'format', 'diarize', 'file'])
+  })
+
   it('threads modelOptions.audio_format through to toAudioFile for bare base64', async () => {
     const fetchMock = vi
       .fn<typeof fetch>()

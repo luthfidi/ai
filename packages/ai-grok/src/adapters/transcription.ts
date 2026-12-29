@@ -197,7 +197,6 @@ export function buildTranscriptionFormData(options: {
 }): FormData {
   const { file, language, modelOptions } = options
   const form = new FormData()
-  form.set('file', file)
   if (language) form.set('language', language)
   if (modelOptions?.audio_format !== undefined) {
     form.set('audio_format', modelOptions.audio_format)
@@ -220,6 +219,8 @@ export function buildTranscriptionFormData(options: {
   if (modelOptions?.diarize !== undefined) {
     form.set('diarize', modelOptions.diarize ? 'true' : 'false')
   }
+  // xAI wants `file` last. It can ignore the fields after it.
+  form.set('file', file)
   return form
 }
 
