@@ -23,13 +23,11 @@ The image page uses a streaming route. To call a TanStack Start server function 
 
 ### OpenAI
 
-| Model | Sizes |
-| --- | --- |
-| `gpt-image-2.6-flare` | `1024x1024`, `1536x1024`, `1024x1536`, `auto` |
-| `gpt-image-2.6-sunburst` | `1024x1024`, `1536x1024`, `1024x1536`, `auto` |
-| `gpt-image-2.5-flare` | `1024x1024`, `1536x1024`, `1024x1536`, `auto` |
-| `gpt-image-2.5-sunburst` | `1024x1024`, `1536x1024`, `1024x1536`, `auto` |
-| `gpt-image-2` | `1024x1024`, `1536x1024`, `1024x1536`, `auto` |
+The `gpt-image` models take `auto` or a `WIDTHxHEIGHT` size. OpenAI recommends `1024x1024`, `1536x1024`, and `1024x1536`. A custom size, for example `2048x2048` or `3840x2160`, must follow these rules:
+
+- Both edges are multiples of 16, and at most 3840 pixels.
+- The ratio is between 1:3 and 3:1.
+- The total is 655,360 to 8,294,400 pixels.
 
 ### Gemini native models (Nano Banana)
 
@@ -374,13 +372,13 @@ try {
     adapter: openaiImage('gpt-image-2.5-flare'),
     prompt: 'A cat',
     threadId: 'thread-1',
-    size: '512x512', // not a gpt-image-2.5-flare size, throws at runtime
+    size: '512x512', // too few pixels for gpt-image-2.5-flare, throws at runtime
   })
 } catch (error) {
   if (error instanceof Error) {
     console.error(error.message)
     // "Size "512x512" is not supported by model "gpt-image-2.5-flare".
-    //  Supported sizes: 1024x1024, 1536x1024, 1024x1536, auto"
+    //  Use auto or WIDTHxHEIGHT, for example 1024x1024 or 3840x2160: ..."
   }
 }
 ```

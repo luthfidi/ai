@@ -6,6 +6,8 @@
  * in the base ImageGenerationOptions.
  */
 
+import { OPENAI_IMAGE_MODELS } from '../model-meta'
+
 /**
  * Quality options for the gpt-image models
  */
@@ -33,9 +35,11 @@ export type GptImageBackground = 'transparent' | 'opaque' | 'auto'
 export type GptImageModeration = 'low' | 'auto'
 
 /**
- * Supported sizes for the gpt-image models
+ * Sizes for the gpt-image models: `auto` or `WIDTHxHEIGHT`. OpenAI recommends
+ * `1024x1024`, `1536x1024`, and `1024x1536`. See {@link validateImageSize} for
+ * the limits of a custom size.
  */
-export type GptImageSize = '1024x1024' | '1536x1024' | '1024x1536' | 'auto'
+export type GptImageSize = 'auto' | `${number}x${number}`
 
 /**
  * Base provider options shared across all OpenAI image models
@@ -159,6 +163,27 @@ interface ImageValidationOptions {
 }
 
 /**
+ * The limits that OpenAI documents for a custom size. They are the same for
+ * every gpt-image model in `OPENAI_IMAGE_MODELS`.
+ */
+function isGptImageSize(size: string): boolean {
+  const match = /^(\d+)x(\d+)$/.exec(size)
+  if (!match) return false
+  const width = Number(match[1])
+  const height = Number(match[2])
+  const longEdge = Math.max(width, height)
+  const pixels = width * height
+  return (
+    width % 16 === 0 &&
+    height % 16 === 0 &&
+    longEdge <= 3840 &&
+    longEdge <= 3 * Math.min(width, height) &&
+    pixels >= 655_360 &&
+    pixels <= 8_294_400
+  )
+}
+
+/**
  * Validates that the provided size is supported by the model.
  * Throws a descriptive error if the size is not supported.
  */
@@ -168,23 +193,15 @@ export function validateImageSize(
 ): void {
   if (!size || size === 'auto') return
 
-  const validSizes: Record<string, Array<string>> = {
-    'gpt-image-2.6-flare': ['1024x1024', '1536x1024', '1024x1536', 'auto'],
-    'gpt-image-2.6-sunburst': ['1024x1024', '1536x1024', '1024x1536', 'auto'],
-    'gpt-image-2.5-flare': ['1024x1024', '1536x1024', '1024x1536', 'auto'],
-    'gpt-image-2.5-sunburst': ['1024x1024', '1536x1024', '1024x1536', 'auto'],
-    'gpt-image-2': ['1024x1024', '1536x1024', '1024x1536', 'auto'],
-  }
-
-  const modelSizes = validSizes[model]
-  if (!modelSizes) {
+  if (!OPENAI_IMAGE_MODELS.some((imageModel) => imageModel === model)) {
     throw new Error(`Unknown image model: ${model}`)
   }
 
-  if (!modelSizes.includes(size)) {
+  if (!isGptImageSize(size)) {
     throw new Error(
       `Size "${size}" is not supported by model "${model}". ` +
-        `Supported sizes: ${modelSizes.join(', ')}`,
+        `Use auto or WIDTHxHEIGHT, for example 1024x1024 or 3840x2160: both edges are multiples of 16 and at most 3840, ` +
+        `the ratio is between 1:3 and 3:1, and the total is 655,360 to 8,294,400 pixels.`,
     )
   }
 }

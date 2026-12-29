@@ -67,9 +67,29 @@ describe('OpenAI Image Adapter', () => {
         expect(() => validateImageSize('gpt-image-2', 'auto')).not.toThrow()
       })
 
-      it('rejects invalid sizes', () => {
-        expect(() => validateImageSize('gpt-image-2', '512x512')).toThrow()
-        expect(() => validateImageSize('gpt-image-2', '1792x1024')).toThrow()
+      it.each([
+        ['2K square', '2048x2048'],
+        ['4K landscape', '3840x2160'],
+        ['4K portrait', '2160x3840'],
+        ['3:1, the widest ratio', '3072x1024'],
+        ['655,360 pixels, the smallest size', '1024x640'],
+      ])('accepts the custom size %s', (_name, size) => {
+        expect(() => validateImageSize('gpt-image-2', size)).not.toThrow()
+      })
+
+      it.each([
+        ['fewer than 655,360 pixels', '512x512'],
+        ['more than 8,294,400 pixels', '3840x2176'],
+        ['an edge over 3840', '3856x2048'],
+        ['a width that is not a multiple of 16', '1025x1024'],
+        ['a height that is not a multiple of 16', '1024x1025'],
+        ['a ratio over 3:1', '3088x1024'],
+        ['no height', '1024'],
+        ['a ratio string', '16:9'],
+      ])('rejects a size with %s', (_name, size) => {
+        expect(() => validateImageSize('gpt-image-2', size)).toThrow(
+          `Size "${size}" is not supported by model "gpt-image-2"`,
+        )
       })
 
       it('accepts undefined size', () => {
