@@ -66,40 +66,17 @@ export interface GrokRealtimeOptions {
 }
 
 /**
- * Grok realtime session response from the `/v1/realtime/client_secrets`
- * endpoint. Shape matches OpenAI's `/v1/realtime/sessions` response since
- * xAI advertises its voice agent API as OpenAI-realtime-compatible.
+ * Response of the `/v1/realtime/client_secrets` endpoint. The xAI docs show
+ * only `value` and `expires_at`.
  */
 export interface GrokRealtimeSessionResponse {
-  id: string
-  object: string
-  model: string
-  modalities: Array<string>
-  instructions: string
-  voice: string
-  input_audio_format: string
-  output_audio_format: string
-  input_audio_transcription: {
-    model: string
-  } | null
-  turn_detection: {
-    type: string
-    threshold?: number
-    prefix_padding_ms?: number
-    silence_duration_ms?: number
-    eagerness?: string
-  } | null
-  tools: Array<{
-    type: string
-    name: string
-    description: string
-    parameters: Record<string, unknown>
-  }>
-  tool_choice: string
-  temperature: number
-  max_response_output_tokens: number | string
-  client_secret: {
+  value: string
+  /** Unix timestamp in seconds. */
+  expires_at: number
+  /** The nested form of OpenAI's older sessions endpoint. */
+  client_secret?: {
     value: string
     expires_at: number
   }
+  model?: string
 }

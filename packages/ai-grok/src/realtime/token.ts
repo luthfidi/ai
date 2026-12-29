@@ -99,7 +99,9 @@ export function grokRealtimeToken(
 
         // Validate shape before dereferencing — xAI could return an error
         // envelope with 200 status, or a partial response under protocol drift.
-        const clientSecret = sessionData?.client_secret
+        // xAI returns the secret at the top level. Also read the nested form of
+        // OpenAI's older sessions endpoint.
+        const clientSecret = sessionData?.client_secret ?? sessionData
         if (
           !clientSecret ||
           typeof clientSecret.value !== 'string' ||
@@ -107,10 +109,10 @@ export function grokRealtimeToken(
           !Number.isFinite(clientSecret.expires_at)
         ) {
           throw new Error(
-            'Grok realtime session response missing or malformed `client_secret`',
+            'Grok realtime session response missing or malformed `value`/`expires_at`',
           )
         }
-        const sessionModel = sessionData.model ?? model
+        const sessionModel = sessionData?.model ?? model
 
         // xAI docs describe `expires_at` as a unix timestamp in seconds, but
         // in practice different deployments have returned milliseconds. Treat

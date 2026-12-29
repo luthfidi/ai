@@ -84,6 +84,35 @@ describe('grokRealtimeToken request body', () => {
   })
 })
 
+describe('grokRealtimeToken response', () => {
+  function mockResponse(body: unknown) {
+    globalThis.fetch = vi.fn<typeof fetch>(async () => Response.json(body))
+  }
+
+  it('reads the value and expires_at that the xAI docs show', async () => {
+    mockResponse({ value: 'xai-realtime-client-secret', expires_at: 1.75e9 })
+
+    const token = await realtimeToken({
+      adapter: grokRealtimeToken({ model: 'grok-voice-latest' }),
+    })
+
+    expect(token).toEqual({
+      provider: 'grok',
+      token: 'xai-realtime-client-secret',
+      expiresAt: 1.75e12,
+      config: { model: 'grok-voice-latest' },
+    })
+  })
+
+  it('rejects a response without a secret', async () => {
+    mockResponse({ error: 'no access' })
+
+    await expect(
+      realtimeToken({ adapter: grokRealtimeToken() }),
+    ).rejects.toThrow('missing or malformed')
+  })
+})
+
 describe('grokRealtimeToken expires_at unit-safety', () => {
   it('treats a seconds timestamp as seconds (*1000)', async () => {
     const seconds = 1_700_000_000 // 2023-11-14 in seconds
