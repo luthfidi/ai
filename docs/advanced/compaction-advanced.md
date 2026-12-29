@@ -21,7 +21,7 @@ This page covers the details of compaction that you need only for special cases.
 |--------|------|---------|-------------|
 | `maxTokens` | `number \| (ctx: { model }) => number` | - | **Required.** Compact when the token count of `messages` passes this. See `countTokens`. A function gives the limit for the model of the call. See [A limit for each model](#a-limit-for-each-model). |
 | `strategy` | `CompactionStrategy` | `evictOldest()` | How to shrink the messages. |
-| `estimateTokens` | `(message: ModelMessage) => number` | characters / 4 | The token estimate for one message. Pass a real tokenizer to get exact counts. |
+| `estimateTokens` | `(message: ModelMessage) => number` | characters / 4, and 1,200 for each media part | The token estimate for one message. Pass a real tokenizer to get exact counts. |
 | `strategyKey` | `string` | identity of the built-in strategy | A stable identity for checkpoints. Set it for custom strategies, custom estimators, or a custom eviction marker. Change it when your `summarize` function can change. |
 | `onCompact` | `(info: CompactionInfo) => void` | - | Runs after each compaction. See [onCompact](#oncompact). |
 | `countTokens` | `'estimate' \| 'usage'` | `'estimate'` | `'usage'` counts with the usage that the provider reported for the last call. See [Count with real usage](#count-with-real-usage). |
@@ -40,7 +40,7 @@ This page covers the details of compaction that you need only for special cases.
 | `summarizeOldest` | `summarize` (**required**), `keepRecentTokens` (default `maxTokens / 2`), `summaryRole` (default `'assistant'`), `cut` (default `'message'`) |
 | `clearToolResults` | `keepRecentToolResults` (default `3`), `stub` |
 
-The token count is a rough `characters / 4` estimate. It is good enough to start a compaction, but it is not exact. Pass `estimateTokens` to get counts that match the provider.
+The token count is a rough `characters / 4` estimate. Each image, audio, video, or document part counts as 1,200 tokens, because the size of the file does not give its token count. The estimate is good enough to start a compaction, but it is not exact. A long document can cost much more. Pass `estimateTokens` to get counts that match the provider.
 
 ### onCompact
 

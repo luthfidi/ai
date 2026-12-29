@@ -80,7 +80,7 @@ Put `compaction` in the `middleware` array and chat for a few turns. The server 
 
 ## How it works
 
-- `withCompaction` is a [chat middleware](./middleware). Before each model call, it estimates the token count of the messages (characters / 4).
+- `withCompaction` is a [chat middleware](./middleware). Before each model call, it estimates the token count of the messages (characters / 4, and 1,200 for each image or other media part).
 - When the count passes `maxTokens`, a **strategy** rewrites the messages that go to the provider.
 - The full transcript does not change. Persistence and the UI still see every message.
 - The system prompt is never dropped. `chat()` keeps it separate from `messages`.

@@ -528,13 +528,13 @@
           "label": "Compaction",
           "to": "advanced/compaction",
           "addedAt": "2026-08-24",
-          "updatedAt": "2026-11-09"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Compaction: Advanced",
           "to": "advanced/compaction-advanced",
           "addedAt": "2026-10-21",
-          "updatedAt": "2026-12-04"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Context Optimization",

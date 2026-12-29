@@ -337,11 +337,27 @@ function compactionStateValue(args: {
   return value
 }
 
-/** Rough token estimate for one message. Default: characters / 4. */
+/**
+ * Rough cost of one image, audio, video, or document part. Models do not read
+ * the base64 data as text, so its length says nothing about the tokens.
+ */
+const MEDIA_PART_TOKENS = 1_200
+
+/**
+ * Rough token estimate for one message. Default: characters / 4, plus a fixed
+ * cost for each media part.
+ */
 export function estimateMessageTokens(message: ModelMessage): number {
-  let text = messagePreviewText(message)
+  let content = message.content
+  let mediaTokens = 0
+  if (Array.isArray(content)) {
+    const textParts = content.filter((part) => part.type === 'text')
+    mediaTokens = (content.length - textParts.length) * MEDIA_PART_TOKENS
+    content = textParts
+  }
+  let text = messagePreviewText({ ...message, content })
   if (message.toolCalls?.length) text += JSON.stringify(message.toolCalls)
-  return Math.ceil(text.length / 4)
+  return Math.ceil(text.length / 4) + mediaTokens
 }
 
 /** What a {@link CompactionStrategy} receives alongside the messages. */

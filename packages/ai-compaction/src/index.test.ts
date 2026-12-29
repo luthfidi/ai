@@ -3,6 +3,7 @@ import type {
   ChatMiddlewareConfig,
   ChatMiddlewareContext,
   FinishInfo,
+  ImagePart,
   MetadataStore,
   ModelMessage,
   RunErrorEvent,
@@ -377,6 +378,29 @@ describe('withCompaction', () => {
 })
 
 describe('evictOldest', () => {
+  it('keeps the history when a new message has a base64 photo', async () => {
+    const mw = withCompaction({ maxTokens: 100_000, strategy: evictOldest() })
+    const result = await runOnConfig(mw, [
+      text('user', 'My name is Ada.'),
+      text('assistant', 'Hello Ada.'),
+      {
+        role: 'user',
+        content: [
+          { type: 'text', content: 'What is in this photo?' },
+          {
+            type: 'image',
+            source: {
+              type: 'data',
+              value: 'A'.repeat(500_000),
+              mimeType: 'image/png',
+            },
+          },
+        ],
+      },
+    ])
+    expect(result).toBeUndefined()
+  })
+
   it('keeps the recent tail and drops the head', async () => {
     const mw = withCompaction({
       maxTokens: 100,
@@ -636,6 +660,26 @@ describe('composeStrategies', () => {
 describe('estimateMessageTokens', () => {
   it('counts content and tool calls', () => {
     expect(estimateMessageTokens(text('user', 'x'.repeat(40)))).toBe(10)
+  })
+
+  it('does not count base64 media data as text', () => {
+    const photo = (source: ImagePart['source']): ModelMessage => ({
+      role: 'user',
+      content: [
+        { type: 'text', content: 'What is in this photo?' },
+        { type: 'image', source },
+      ],
+    })
+    const base64 = photo({
+      type: 'data',
+      value: 'A'.repeat(500_000),
+      mimeType: 'image/png',
+    })
+    const url = photo({ type: 'url', value: 'https://example.com/photo.png' })
+
+    expect(estimateMessageTokens(base64)).toBeLessThan(2_000)
+    // The same photo costs the same, however it is sent.
+    expect(estimateMessageTokens(base64)).toBe(estimateMessageTokens(url))
   })
 })
 
