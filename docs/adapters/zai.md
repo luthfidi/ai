@@ -182,7 +182,8 @@ const stream = chat({
 
 `clear_thinking: false` keeps the reasoning of earlier turns. The thinking text
 arrives as `delta.reasoning_content`, and the adapter emits it as AG-UI
-reasoning events.
+reasoning events. The adapter also sends the thinking of each assistant message
+back as `reasoning_content`, so keep the `thinking` parts in your messages.
 
 ### Structured output
 

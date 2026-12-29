@@ -15,6 +15,7 @@ import type {
 import type {
   ContentPart,
   Modality,
+  ModelMessage,
   ModelReasoning,
   TextOptions,
 } from '@tanstack/ai'
@@ -24,6 +25,7 @@ import type { OpenAIBaseTextAdapterOptions } from '@tanstack/openai-base'
 import type {
   ChatCompletionContentPart,
   ChatCompletionCreateParamsStreaming,
+  ChatCompletionMessageParam,
 } from 'openai/resources/chat/completions/completions'
 
 /** The reasoning levels of a model, for `chat({ reasoning })`. `never`: none. */
@@ -138,6 +140,25 @@ export class ZAITextAdapter<
           tool_choice: 'auto' as const,
         }),
     }
+  }
+
+  /**
+   * Z.AI reads the thinking of earlier steps from `reasoning_content`. It asks
+   * for it back with the tool results, and `clear_thinking: false` needs it on
+   * each assistant message. Redacted thinking has no text, so it is left out.
+   */
+  protected override convertMessage(
+    message: ModelMessage,
+  ): ChatCompletionMessageParam {
+    const converted = super.convertMessage(message)
+    if (message.role !== 'assistant') return converted
+    const thinking = (message.thinking ?? [])
+      .filter((part) => !part.redacted)
+      .map((part) => part.content)
+      .join('')
+    return thinking
+      ? Object.assign(converted, { reasoning_content: thinking })
+      : converted
   }
 
   protected override convertContentPart(

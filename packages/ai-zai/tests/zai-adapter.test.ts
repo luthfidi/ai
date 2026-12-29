@@ -286,6 +286,44 @@ describe('ZAITextAdapter', () => {
       })
       expect(mapped).not.toHaveProperty('reasoning_effort')
     })
+
+    it('sends the thinking of an assistant message back as reasoning_content', () => {
+      const mapped = mapOptions({
+        messages: [
+          { role: 'user', content: 'Weather in Paris?' },
+          {
+            role: 'assistant',
+            content: null,
+            thinking: [
+              { content: 'I need the weather. ' },
+              { content: 'hidden', redacted: true },
+              { content: 'I will call get_weather.' },
+            ],
+            toolCalls: [
+              {
+                id: 'call_1',
+                type: 'function',
+                function: {
+                  name: 'get_weather',
+                  arguments: '{"location":"Paris"}',
+                },
+              },
+            ],
+          },
+          { role: 'tool', toolCallId: 'call_1', content: 'Sunny' },
+          { role: 'assistant', content: 'It is sunny.' },
+          { role: 'user', content: 'Thanks!' },
+        ],
+      })
+      expect(mapped.messages[1]).toMatchObject({
+        role: 'assistant',
+        reasoning_content: 'I need the weather. I will call get_weather.',
+      })
+      expect(mapped.messages[3]).toEqual({
+        role: 'assistant',
+        content: 'It is sunny.',
+      })
+    })
   })
 
   describe('Structured Output', () => {
