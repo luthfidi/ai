@@ -8,6 +8,7 @@ import type {
 import type {
   ExecuteRequest,
   ExecuteResponse,
+  ToolCallRequest,
   ToolResultPayload,
   ToolSchema,
 } from './types'
@@ -71,6 +72,19 @@ function normalizeError(error: unknown): { name: string; message: string } {
 }
 
 /**
+ * Rejects when `signal` aborts before `promise` settles. A tool that already
+ * runs goes on, but nobody waits for it.
+ */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    if (signal.aborted) onAbort()
+    signal.addEventListener('abort', onAbort, { once: true })
+    promise.then(resolve, reject)
+  })
+}
+
+/**
  * IsolateContext implementation using Cloudflare Workers
  */
 class CloudflareIsolateContext implements IsolateContext {
@@ -110,10 +124,34 @@ class CloudflareIsolateContext implements IsolateContext {
       }
     }
 
+    // One timer for all rounds: it ends the request or the wait for a tool.
+    const controller = new AbortController()
+    const stop = () => controller.abort()
+    const timer = setTimeout(stop, this.timeout)
+    options?.signal?.addEventListener('abort', stop, { once: true })
+    if (options?.signal?.aborted) stop()
+    try {
+      return await this.runRounds(code, controller.signal, options?.signal)
+    } finally {
+      clearTimeout(timer)
+      options?.signal?.removeEventListener('abort', stop)
+    }
+  }
+
+  /** `signal` aborts at the timeout, and when `callerSignal` aborts. */
+  private async runRounds<T>(
+    code: string,
+    signal: AbortSignal,
+    callerSignal: AbortSignal | undefined,
+  ): Promise<ExecutionResult<T>> {
     const tools = bindingsToSchemas(this.bindings)
     let toolResults: Record<string, ToolResultPayload> | undefined
-    let allLogs: Array<string> = []
+    // The Worker runs the code from the start in each round, so the logs of the
+    // last round hold all lines.
+    let logs: Array<string> = []
     let rounds = 0
+    let timeout = this.timeout
+    const deadline = Date.now() + timeout
 
     // Request/response loop for tool callbacks
     while (rounds < this.maxToolRounds) {
@@ -123,7 +161,7 @@ class CloudflareIsolateContext implements IsolateContext {
         code,
         tools,
         toolResults,
-        timeout: this.timeout,
+        timeout,
       }
 
       try {
@@ -136,7 +174,7 @@ class CloudflareIsolateContext implements IsolateContext {
         }
 
         const response = await fetch(this.workerUrl, {
-          ...(options?.signal && { signal: options.signal }),
+          signal,
           method: 'POST',
           headers,
           body: JSON.stringify(request),
@@ -150,7 +188,7 @@ class CloudflareIsolateContext implements IsolateContext {
               name: 'WorkerError',
               message: `Worker returned ${response.status}: ${errorText}`,
             },
-            logs: allLogs,
+            logs,
           }
         }
 
@@ -160,12 +198,12 @@ class CloudflareIsolateContext implements IsolateContext {
           return {
             success: false,
             error: result.error,
-            logs: allLogs,
+            logs,
           }
         }
 
         if (result.status === 'done') {
-          allLogs = [...allLogs, ...result.logs]
+          logs = result.logs
           const resultError = result.error
           return {
             success: result.success,
@@ -181,52 +219,36 @@ class CloudflareIsolateContext implements IsolateContext {
                   },
                 }
               : {}),
-            logs: allLogs,
+            logs,
           }
         }
 
         // status === 'need_tools'
-        // Collect logs from this round
-        allLogs = [...allLogs, ...result.logs]
+        logs = result.logs
 
         // Execute tool calls locally. Accumulate across rounds so prior-round
         // results stay cached when the Worker re-executes user code.
         // wrap-code uses sequential `tc_<idx>` ids re-derived every round; if
         // we wipe the cache, multi-tool programs ping-pong between missing
         // ids and exhaust `maxToolRounds` (MaxRoundsExceeded).
-        toolResults = { ...(toolResults ?? {}) }
-
-        for (const toolCall of result.toolCalls) {
-          const binding = this.bindings[toolCall.name]
-
-          if (!binding) {
-            toolResults[toolCall.id] = {
-              success: false,
-              error: `Unknown tool: ${toolCall.name}`,
-            }
-            continue
-          }
-
-          try {
-            const toolResult = await binding.execute(toolCall.args)
-            toolResults[toolCall.id] = {
-              success: true,
-              value: toolResult,
-            }
-          } catch (toolError) {
-            const err = normalizeError(toolError)
-            toolResults[toolCall.id] = {
-              success: false,
-              error: err.message,
-            }
-          }
-        }
+        const results = await untilAborted(
+          Promise.all(
+            result.toolCalls.map(
+              async (toolCall): Promise<[string, ToolResultPayload]> => [
+                toolCall.id,
+                await this.runTool(toolCall),
+              ],
+            ),
+          ),
+          signal,
+        )
+        toolResults = { ...toolResults, ...Object.fromEntries(results) }
+        timeout = Math.max(1, deadline - Date.now())
 
         // Continue loop to send results back to Worker
       } catch (fetchError) {
-        const signal = options?.signal
-        if (signal?.aborted) {
-          const reason: unknown = signal.reason
+        if (callerSignal?.aborted) {
+          const reason: unknown = callerSignal.reason
           return {
             success: false,
             error: {
@@ -236,7 +258,17 @@ class CloudflareIsolateContext implements IsolateContext {
                   ? reason.message
                   : 'Execution was aborted',
             },
-            logs: allLogs,
+            logs,
+          }
+        }
+        if (signal.aborted) {
+          return {
+            success: false,
+            error: {
+              name: 'TimeoutError',
+              message: `Execution timed out after ${this.timeout}ms`,
+            },
+            logs,
           }
         }
         const err = normalizeError(fetchError)
@@ -246,7 +278,7 @@ class CloudflareIsolateContext implements IsolateContext {
             name: 'NetworkError',
             message: `Failed to communicate with Worker: ${err.message}`,
           },
-          logs: allLogs,
+          logs,
         }
       }
     }
@@ -258,7 +290,19 @@ class CloudflareIsolateContext implements IsolateContext {
         name: 'MaxRoundsExceeded',
         message: `Exceeded maximum tool callback rounds (${this.maxToolRounds})`,
       },
-      logs: allLogs,
+      logs,
+    }
+  }
+
+  private async runTool(toolCall: ToolCallRequest): Promise<ToolResultPayload> {
+    const binding = this.bindings[toolCall.name]
+    if (!binding) {
+      return { success: false, error: `Unknown tool: ${toolCall.name}` }
+    }
+    try {
+      return { success: true, value: await binding.execute(toolCall.args) }
+    } catch (toolError) {
+      return { success: false, error: normalizeError(toolError).message }
     }
   }
 

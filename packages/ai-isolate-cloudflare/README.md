@@ -115,7 +115,7 @@ Creates a driver that delegates code execution to a Worker endpoint.
 
 - `workerUrl` (required): URL of the Worker endpoint
 - `authorization` (optional): value sent as `Authorization` header
-- `timeout` (optional): request timeout in ms (default: `30000`)
+- `timeout` (optional): longest wall-clock time for the full execution, tool round trips included, in ms (default: `30000`)
 - `maxToolRounds` (optional): max Worker <-> host tool callback rounds (default: `10`)
 
 ## Worker Entry Export

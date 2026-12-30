@@ -202,7 +202,8 @@ describe('createCloudflareIsolateDriver', () => {
             status: 'done',
             success: true,
             value: 5,
-            logs: ['after add'],
+            // The Worker runs the code again, so it logs the first line again.
+            logs: ['before add', 'after add'],
           }) as ExecuteResponse,
       })
 
@@ -581,10 +582,111 @@ describe('execute abort signal', () => {
     const controller = new AbortController()
     const pending = context.execute('return 1', { signal: controller.signal })
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled())
-    expect(fetchMock.mock.calls[0]![1]?.signal).toBe(controller.signal)
     controller.abort()
     const result = await pending
+    expect(fetchMock.mock.calls[0]![1]?.signal?.aborted).toBe(true)
     expect(result.success).toBe(false)
     expect(result.error?.name).toBe('AbortError')
+  })
+})
+
+describe('execute tool loop', () => {
+  const needTools = (...names: Array<string>): ExecuteResponse => ({
+    status: 'need_tools',
+    toolCalls: names.map((name, i) => ({ id: `tc_${i}`, name, args: {} })),
+    logs: ['a'],
+    continuationId: 'c',
+  })
+  const done: ExecuteResponse = {
+    status: 'done',
+    success: true,
+    value: 'ok',
+    logs: ['a', 'b'],
+  }
+  const never = () => new Promise(() => {})
+  const after = (ms: number) => () =>
+    new Promise((resolve) => setTimeout(resolve, ms))
+
+  async function run(
+    responses: Array<ExecuteResponse>,
+    tools: Array<() => Promise<unknown>>,
+    config: { timeout: number; signal?: AbortSignal },
+  ) {
+    const requests: Array<ExecuteRequest> = []
+    vi.stubGlobal('fetch', (_url: string, init: { body: string }) => {
+      requests.push(JSON.parse(init.body))
+      return Promise.resolve(
+        Response.json(responses[requests.length - 1] ?? responses.at(-1)),
+      )
+    })
+    const context = await createCloudflareIsolateDriver({
+      workerUrl: WORKER_URL,
+      timeout: config.timeout,
+    }).createContext({
+      bindings: Object.fromEntries(
+        tools.map((tool, i) => [`tool${i}`, makeBinding(`tool${i}`, tool)]),
+      ),
+    })
+    const result = await context.execute('code', { signal: config.signal })
+    return { result, requests }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('stops when a tool does not answer before the timeout', async () => {
+    const { result } = await run([needTools('tool0'), done], [never], {
+      timeout: 30,
+    })
+
+    expect(result).toEqual({
+      success: false,
+      error: {
+        name: 'TimeoutError',
+        message: 'Execution timed out after 30ms',
+      },
+      logs: ['a'],
+    })
+  })
+
+  it('counts the time of all rounds against one timeout', async () => {
+    const { result, requests } = await run([needTools('tool0')], [after(30)], {
+      timeout: 100,
+    })
+
+    expect(result.error?.name).toBe('TimeoutError')
+    expect(requests[0]!.timeout).toBe(100)
+    expect(requests[1]!.timeout).toBeLessThan(80)
+  })
+
+  it('stops the wait for a tool when the signal aborts', async () => {
+    const controller = new AbortController()
+    const { result } = await run(
+      [needTools('tool0'), done],
+      [
+        () => {
+          controller.abort()
+          return never()
+        },
+      ],
+      { timeout: 5000, signal: controller.signal },
+    )
+
+    expect(result.error?.name).toBe('AbortError')
+  })
+
+  it('runs the tool calls of one round at the same time', async () => {
+    let release: (value: unknown) => void = () => {}
+    const { result } = await run(
+      [needTools('tool0', 'tool1'), done],
+      [
+        () => new Promise((resolve) => (release = resolve)),
+        async () => release('tool1 ran'),
+      ],
+      { timeout: 1000 },
+    )
+
+    expect(result).toEqual({ success: true, value: 'ok', logs: ['a', 'b'] })
   })
 })
