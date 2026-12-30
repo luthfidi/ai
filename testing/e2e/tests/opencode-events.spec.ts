@@ -13,7 +13,10 @@ interface OpencodeEventsResult {
   reply: string | null
 }
 
-async function run(request: APIRequestContext, mode: 'text' | 'permission') {
+async function run(
+  request: APIRequestContext,
+  mode: 'text' | 'permission' | 'subagent' | 'question',
+) {
   const response = await request.post('/api/opencode-events', {
     data: { mode },
   })
@@ -39,6 +42,23 @@ test.describe('opencode 1.x events', () => {
     const result = await run(request, 'permission')
     expect(result.reply).toBe('reject')
     expect(result.chunks).toContain('CUSTOM(approval-requested)')
+    expect(result.chunks.at(-1)).toBe('RUN_FINISHED')
+  })
+
+  // The request carries the id of the child session of the subagent. OpenCode
+  // waits for the reply with no time limit.
+  test('answers a permission.asked request of a subagent', async ({
+    request,
+  }) => {
+    const result = await run(request, 'subagent')
+    expect(result.reply).toBe('reject')
+    expect(result.chunks.at(-1)).toBe('RUN_FINISHED')
+  })
+
+  // With the `question` tool, OpenCode waits for a person with no time limit.
+  test('gets a question of the agent as text', async ({ request }) => {
+    const result = await run(request, 'question')
+    expect(result.text).toBe('Red or blue?')
     expect(result.chunks.at(-1)).toBe('RUN_FINISHED')
   })
 })

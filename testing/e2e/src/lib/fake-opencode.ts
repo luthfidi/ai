@@ -18,12 +18,23 @@ import type {
  *   `session.idle` come 20 ms later.
  * - `permission`: the agent asks to run `echo one` with `permission.asked`,
  *   and waits up to 5 s for the reply.
+ * - `subagent`: the same request, from the child session of a subagent.
+ * - `question`: the agent asks the person a question. A session that denies
+ *   the `question` tool gets it as text. Any other session gets
+ *   `question.asked`, and the agent waits up to 5 s for the answer.
  *
  * Provider-free: no model and no `opencode` binary (exempt from aimock).
  */
-export type FakeOpencodeMode = 'text' | 'permission'
+export const FAKE_OPENCODE_MODES = [
+  'text',
+  'permission',
+  'subagent',
+  'question',
+] as const
+export type FakeOpencodeMode = (typeof FAKE_OPENCODE_MODES)[number]
 
 const SESSION_ID = 'ses-e2e'
+const CHILD_SESSION_ID = 'ses-e2e-child'
 const MESSAGE_ID = 'msg-e2e'
 const PART_ID = 'prt-e2e'
 const PERMISSION_ID = 'per-e2e'
@@ -43,7 +54,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /**
  * Start a fake OpenCode server on a free port. `onReply` gets the reply to
- * the permission request of the `permission` mode.
+ * the permission request of the `permission` and `subagent` modes.
  */
 async function startFakeOpencode(
   mode: FakeOpencodeMode,
@@ -58,6 +69,10 @@ async function startFakeOpencode(
   const replied = new Promise<string | undefined>((resolve) => {
     answer = resolve
   })
+
+  /** The session that asks for the permission. */
+  const askingSession = mode === 'subagent' ? CHILD_SESSION_ID : SESSION_ID
+  let deniesQuestion = false
 
   const emit = (type: string, properties: Record<string, unknown>) => {
     const line = `data: ${JSON.stringify({ type, properties })}\n\n`
@@ -102,9 +117,30 @@ async function startFakeOpencode(
       emit('session.idle', { sessionID: SESSION_ID })
       return
     }
+    if (mode === 'question') {
+      if (deniesQuestion) {
+        emit('message.part.updated', textPart('Red or blue?'))
+      } else {
+        emit('question.asked', {
+          id: 'que-e2e',
+          sessionID: SESSION_ID,
+          questions: [{ question: 'Red or blue?', header: 'Color' }],
+        })
+        await wait(5_000)
+      }
+      json(res, 200, { info: assistant, parts: [] })
+      emit('session.idle', { sessionID: SESSION_ID })
+      return
+    }
+    if (mode === 'subagent') {
+      emit('session.created', {
+        sessionID: CHILD_SESSION_ID,
+        info: { id: CHILD_SESSION_ID, parentID: SESSION_ID },
+      })
+    }
     emit('permission.asked', {
       id: PERMISSION_ID,
-      sessionID: SESSION_ID,
+      sessionID: askingSession,
       permission: 'bash',
       patterns: ['echo one'],
       metadata: { command: 'echo one' },
@@ -130,6 +166,9 @@ async function startFakeOpencode(
         return
       }
       if (req.method === 'POST' && path === '/session') {
+        deniesQuestion = JSON.stringify((await readBody(req)) ?? {}).includes(
+          '{"permission":"question","pattern":"*","action":"deny"}',
+        )
         json(res, 200, { id: SESSION_ID, title: 'e2e', version: '1.19.6' })
         return
       }
@@ -137,7 +176,7 @@ async function startFakeOpencode(
         await prompt(res)
         return
       }
-      const reply = `/session/${SESSION_ID}/permissions/${PERMISSION_ID}`
+      const reply = `/session/${askingSession}/permissions/${PERMISSION_ID}`
       if (req.method === 'POST' && path === reply) {
         const body = await readBody(req)
         const response =
