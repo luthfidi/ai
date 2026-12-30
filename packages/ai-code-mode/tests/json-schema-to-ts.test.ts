@@ -165,6 +165,135 @@ describe('jsonSchemaToTypeScript', () => {
     expect(result.name).toBe('string | null')
   })
 
+  it.each([
+    [
+      'a record',
+      { type: 'object', additionalProperties: { type: 'number' } },
+      'Record<string, number>',
+    ],
+    [
+      'a record with no property of its own',
+      {
+        type: 'object',
+        properties: {},
+        additionalProperties: { type: 'number' },
+      },
+      'Record<string, number>',
+    ],
+    [
+      'a record with known keys',
+      {
+        type: 'object',
+        propertyNames: { enum: ['a', 'b'] },
+        additionalProperties: { type: 'number' },
+        required: ['a', 'b'],
+      },
+      'Record<"a" | "b", number>',
+    ],
+    [
+      'a record with some known keys',
+      {
+        type: 'object',
+        propertyNames: { enum: ['a', 'b'] },
+        additionalProperties: { type: 'number' },
+      },
+      'Partial<Record<"a" | "b", number>>',
+    ],
+    ['an object with any keys', { type: 'object' }, 'Record<string, unknown>'],
+    [
+      'an object with only variants',
+      { type: 'object', anyOf: [{ const: 'a' }, { const: 'b' }] },
+      '"a" | "b"',
+    ],
+    [
+      'a draft 7 tuple',
+      {
+        type: 'array',
+        items: [{ type: 'string' }, { type: 'number' }],
+        additionalItems: false,
+      },
+      '[string, number]',
+    ],
+    [
+      'a tuple with more items',
+      {
+        type: 'array',
+        prefixItems: [{ type: 'string' }],
+        items: { type: 'number' },
+      },
+      '[string, ...Array<number>]',
+    ],
+    [
+      'allOf',
+      {
+        allOf: [
+          { type: 'string' },
+          { anyOf: [{ const: 'a' }, { const: 'b' }] },
+        ],
+      },
+      'string & ("a" | "b")',
+    ],
+    [
+      'the items of a type array',
+      { type: ['array', 'null'], items: { type: 'string' } },
+      'Array<string> | null',
+    ],
+  ])('handles %s', (_name, schema, expected) => {
+    expect(jsonSchemaToTypeScript(schema, 'MyType')).toEqual({
+      name: expected,
+      declaration: '',
+    })
+  })
+
+  it('names the type behind a $ref once, also when it refers to itself', () => {
+    const result = jsonSchemaToTypeScript(
+      {
+        type: 'object',
+        properties: {
+          price: { $ref: '#/$defs/Money' },
+          tax: { $ref: '#/$defs/Money' },
+          root: { $ref: '#/definitions/__schema0' },
+          other: { $ref: 'https://example.com/schema.json' },
+        },
+        $defs: { Money: { type: 'number' } },
+        definitions: {
+          __schema0: {
+            type: 'object',
+            properties: {
+              children: {
+                type: 'array',
+                items: { $ref: '#/definitions/__schema0' },
+              },
+            },
+          },
+        },
+      },
+      'MyType',
+    )
+
+    expect(result.name).toBe('MyType')
+    expect(result.declaration).toBe(`interface MyType {
+  price?: MyType_Money;
+  tax?: MyType_Money;
+  root?: MyType___schema0;
+  other?: unknown;
+}
+
+type MyType_Money = number;
+
+type MyType___schema0 = {
+  children?: Array<MyType___schema0>;
+};`)
+  })
+
+  it('escapes quotes in property names', () => {
+    const result = jsonSchemaToTypeScript(
+      { type: 'object', properties: { 'a"b': { type: 'string' } } },
+      'MyType',
+    )
+    expect(result.declaration).toContain(String.raw`"a\"b"?: string;`)
+  })
+
   it('returns unknown for empty/unknown schemas', () => {
     const result = jsonSchemaToTypeScript({}, 'Mystery')
     expect(result.name).toBe('unknown')
@@ -193,6 +322,20 @@ describe('generateTypeStubs', () => {
       'declare function external_fetch(input: External_fetchInput)',
     )
     expect(stubs).toContain('/** Fetch data from API */')
+  })
+
+  it('does not end the comment early for a description with a glob', () => {
+    const stubs = generateTypeStubs({
+      find: {
+        name: 'find',
+        description: 'Find files, for example src/**/*.ts',
+        inputSchema: {},
+        execute: async () => null,
+      },
+    })
+    expect(stubs).toContain(
+      String.raw`/** Find files, for example src/**\/*.ts */`,
+    )
   })
 
   it('omits JSDoc when includeDescriptions is false', () => {
