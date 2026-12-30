@@ -66,6 +66,29 @@ function thought(value: string): AcpStreamEvent {
 }
 
 describe('translateAcpStream', () => {
+  it('starts a new message after the end of a turn', async () => {
+    const chunks = await collect([
+      session,
+      text('Started.'),
+      { kind: 'turn-end' },
+      { kind: 'turn-end' },
+      text('Finished.'),
+      done,
+    ])
+    expect(
+      chunks.flatMap((chunk) =>
+        chunk.type === 'TEXT_MESSAGE_CONTENT'
+          ? [[chunk.messageId, chunk.content]]
+          : [],
+      ),
+    ).toEqual([
+      ['gen-1', 'Started.'],
+      ['gen-2', 'Finished.'],
+    ])
+    expect(chunks.filter((c) => c.type === 'TEXT_MESSAGE_END')).toHaveLength(2)
+    expect(chunks.filter((c) => c.type === 'RUN_FINISHED')).toHaveLength(1)
+  })
+
   it('translates streamed text deltas into one accumulated message', async () => {
     const chunks = await collect([session, text('Hel'), text('lo'), done])
     expect(chunks.map((c) => c.type)).toEqual([

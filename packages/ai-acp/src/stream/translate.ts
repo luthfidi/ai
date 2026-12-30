@@ -12,6 +12,8 @@ export const BRIDGED_MCP_SERVER_NAME = 'tanstack'
 export type AcpStreamEvent =
   | { kind: 'session'; sessionId: string }
   | { kind: 'update'; update: AcpSessionUpdate }
+  /** A turn ended, but the run goes on. The next text is a new message. */
+  | { kind: 'turn-end' }
   | { kind: 'done'; stopReason: AcpStopReason; usage?: AcpUsage }
 
 export interface AcpTranslateLabels {
@@ -422,6 +424,9 @@ export async function* translateAcpStream(
       } else if (event.kind === 'update') {
         yield* startRun()
         yield* handleUpdate(event.update)
+      } else if (event.kind === 'turn-end') {
+        yield* closeText()
+        yield* closeReasoning()
       } else {
         yield* startRun()
         yield* closeText()

@@ -60,6 +60,12 @@ export interface StartAcpSessionOptions {
    * A notification with the `sessionId` of another session does not get here.
    */
   onExtNotification?: (method: string, params: Record<string, unknown>) => void
+  /**
+   * Called when the agent answers a prompt. `prompt()` ends when the promise
+   * resolves. Use it for an agent that works on after its answer, such as Grok
+   * Build with a subagent in the background.
+   */
+  afterPrompt?: () => Promise<void>
 }
 
 function streamFromTransport(transport: AcpSessionTransport): {
@@ -223,6 +229,7 @@ export async function startAcpSession(
             prompt: [{ type: 'text', text }],
           }),
         )
+        if (options.afterPrompt) await race(options.afterPrompt())
         return {
           stopReason: response.stopReason,
           ...(response.usage != null && { usage: response.usage }),

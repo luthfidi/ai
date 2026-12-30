@@ -36,6 +36,7 @@ import { buildPrompt } from '../messages/prompt'
 import { formatAcpRequestError, resolveGrokSessionAuthMethod } from '../auth'
 import type { GrokBuildAuthMode } from '../auth'
 import { createGrokAcpNotificationHandler } from '../process/grok-acp-notifications'
+import { trackGrokSubagents } from '../process/grok-subagents'
 import { grokAuthLaunch, openGrokAcpConnection } from '../process/acp'
 import { grokAuthFile } from '../login'
 import { resolveGrokExecutable } from '../process/resolve-executable'
@@ -472,6 +473,10 @@ export class GrokBuildTextAdapter<
 
       const onAcpUpdate = (update: AcpSessionUpdate) =>
         queue.push({ kind: 'update', update })
+      const onGrokNotification = createGrokAcpNotificationHandler(onAcpUpdate)
+      const subagents = trackGrokSubagents(() =>
+        queue.push({ kind: 'turn-end' }),
+      )
       handle = await startAcpSession({
         transport: connection.transport,
         cwd: harnessCwd,
@@ -489,7 +494,12 @@ export class GrokBuildTextAdapter<
           ],
         }),
         onUpdate: onAcpUpdate,
-        onExtNotification: createGrokAcpNotificationHandler(onAcpUpdate),
+        onExtNotification: (method, params) => {
+          onGrokNotification(method, params)
+          subagents.onNotification(method, params)
+        },
+        // `dispose()` stops Grok, and the subagents that still run.
+        afterPrompt: () => subagents.idle(externalSignal),
         onPermissionRequest: (request) =>
           resolvePermission(request, mode, bridgedToolNames),
       })

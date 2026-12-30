@@ -161,6 +161,7 @@ For a version of this setup that runs as a script and prints the diff, see the [
 - Each `chat()` call runs one full agent turn. Grok Build runs its own loop and its own tools.
 - The tools of the agent stream back as `tool-call` parts with the results attached. Your code does not run them.
 - By default, the adapter talks to `grok` over the Agent Client Protocol (ACP).
+- A Grok Build subagent can work in the background after the agent answers. The run waits for it, for 10 minutes at most. The agent then answers again with the result, as a new message.
 - When the run ends, the adapter sends a `file.changed` custom event with the `git diff` of the workspace.
 
 To learn more about sandboxes, see [Sandboxes](../sandbox/overview).
