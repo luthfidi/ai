@@ -389,7 +389,7 @@ More options, for special cases:
 | `refusalMessage` | The `RUN_ERROR` message when the agent refuses a request. |
 | `planEventName` | Send ACP `plan` updates as a custom event with this name. |
 | `emitDiff` | Send the `git diff` of `cwd` after the run as a `file.changed` custom event. Off by default. Needs a git repo at `cwd`. |
-| `onExtNotification` | Handles vendor `_x/...` JSON-RPC notifications. It must not throw. |
+| `onExtNotification` | Handles vendor `_x/...` JSON-RPC notifications. It must not throw. A notification with the `sessionId` of another session, such as a subagent, does not get here. |
 | `buildPrompt` | Changes how the chat history becomes the prompt of the agent. |
 
 This adapter ignores [`wrapFetch`](../advanced/middleware#change-the-http-requests-of-a-call), because the agent process sends the model requests.

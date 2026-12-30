@@ -2150,7 +2150,7 @@
           "label": "ACP-Compatible",
           "to": "adapters/acp-compatible",
           "addedAt": "2026-06-30",
-          "updatedAt": "2026-11-21"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Amazon Bedrock",

@@ -57,6 +57,7 @@ export interface StartAcpSessionOptions {
   /**
    * Harness-specific JSON-RPC notifications (e.g. Grok `_x.ai/session_notification`).
    * Return without throwing — unknown vendor extensions must not tear down the session.
+   * A notification with the `sessionId` of another session does not get here.
    */
   onExtNotification?: (method: string, params: Record<string, unknown>) => void
 }
@@ -96,6 +97,11 @@ export async function startAcpSession(
   )
 
   let replaying = false
+  let ownSessionId: string | undefined
+  // An agent can have more sessions on this connection, such as one for each
+  // subagent. Their messages, thoughts and tool calls are not part of this run.
+  const isOtherSession = (id: unknown): boolean =>
+    ownSessionId !== undefined && typeof id === 'string' && id !== ownSessionId
 
   const race = <T>(work: Promise<T>): Promise<T> =>
     exited !== undefined ? Promise.race([work, exited]) : work
@@ -107,15 +113,15 @@ export async function startAcpSession(
         return { outcome }
       })
       .onNotification('session/update', ({ params }) => {
-        if (!replaying) {
+        if (!replaying && !isOtherSession(params.sessionId)) {
           options.onUpdate(params.update as AcpSessionUpdate)
         }
       })
       .onNotification('*', ({ method, params }) => {
-        options.onExtNotification?.(
-          method,
-          (params ?? {}) as Record<string, unknown>,
-        )
+        const extParams = (params ?? {}) as Record<string, unknown>
+        if (!isOtherSession(extParams.sessionId)) {
+          options.onExtNotification?.(method, extParams)
+        }
       })
       .connect(stream)
 
@@ -205,6 +211,7 @@ export async function startAcpSession(
       )
       sessionId = session.sessionId
     }
+    ownSessionId = sessionId
 
     return {
       sessionId,
