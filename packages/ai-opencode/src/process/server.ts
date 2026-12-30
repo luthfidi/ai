@@ -1,5 +1,11 @@
 import { createOpencode, createOpencodeClient } from '@opencode-ai/sdk'
-import type { Config, Event, OpencodeClient, Part } from '@opencode-ai/sdk'
+import type {
+  Config,
+  Event,
+  OpencodeClient,
+  Part,
+  SessionCreateData,
+} from '@opencode-ai/sdk'
 import type {
   OpencodeAssistantMessage,
   OpencodeEvent,
@@ -119,6 +125,21 @@ function askedRequest(
  */
 const IDLE_WAIT_MS = 2_000
 
+/**
+ * The body of a new session. The tools of these permissions wait for a person
+ * to answer a question, and a headless server has no person. `opencode run`
+ * sets the same rules. The SDK types do not have `permission` yet.
+ */
+const NEW_SESSION: NonNullable<SessionCreateData['body']> & {
+  permission: Array<{ permission: string; pattern: string; action: 'deny' }>
+} = {
+  permission: ['question', 'plan_enter', 'plan_exit'].map((permission) => ({
+    permission,
+    pattern: '*',
+    action: 'deny',
+  })),
+}
+
 /** Locate the session id an OpenCode event belongs to, when it carries one. */
 function sessionIdOf(event: Event): string | undefined {
   const props = event.properties as { sessionID?: string } | undefined
@@ -216,7 +237,7 @@ export async function startOpencodeSession(
     if (sessionId === undefined) {
       const created = await client.session.create({
         query: dirQuery,
-        body: {},
+        body: NEW_SESSION,
         throwOnError: true,
       })
       sessionId = created.data.id
@@ -259,12 +280,27 @@ export async function startOpencodeSession(
     })
     const stream = subscription.stream
 
+    // The session of the run and the sessions of its subagents. A permission
+    // request of a subagent carries the id of the subagent session.
+    const sessions = new Set([resolvedSessionId])
+
     void (async () => {
       try {
         for await (const event of stream) {
           if (lifecycle.disposed) break
+          // A subagent that starts sends `session.created`. A subagent that
+          // continues an earlier task sends only `session.updated`.
+          if (
+            event.type === 'session.created' ||
+            event.type === 'session.updated'
+          ) {
+            const { id, parentID } = event.properties.info
+            if (parentID !== undefined && sessions.has(parentID)) {
+              sessions.add(id)
+            }
+          }
           const sid = sessionIdOf(event)
-          if (sid !== undefined && sid !== resolvedSessionId) continue
+          if (sid !== undefined && !sessions.has(sid)) continue
           if (event.type === 'permission.updated') {
             const permission = event.properties
             void handlePermission({
@@ -286,6 +322,8 @@ export async function startOpencodeSession(
             void handlePermission(asked)
             continue
           }
+          // The other events of a subagent stay out of the run.
+          if (sid !== undefined && sid !== resolvedSessionId) continue
           if (type === 'session.idle') onIdle?.()
           // The SDK event union is a structural superset of the subset the
           // translator consumes; unknown event types match no translator

@@ -13,6 +13,7 @@ function fakeClient() {
   let closed = false
   let answerPrompt: ((value: unknown) => void) | undefined
   const replies: Array<unknown> = []
+  const created: Array<unknown> = []
   /** The HTTP status of the reply to each request. The default is 200. */
   const replyStatus = new Map<string, number>()
   const stream: AsyncIterableIterator<unknown> = {
@@ -36,6 +37,7 @@ function fakeClient() {
   }
   return {
     replies,
+    created,
     replyStatus,
     push(event: unknown) {
       const resolve = waiting
@@ -53,7 +55,10 @@ function fakeClient() {
     },
     client: {
       session: {
-        create: () => Promise.resolve({ data: { id: 'ses-1' } }),
+        create: (request: unknown) => {
+          created.push(request)
+          return Promise.resolve({ data: { id: 'ses-1' } })
+        },
         prompt: () =>
           new Promise((resolve) => {
             answerPrompt = resolve
@@ -166,6 +171,73 @@ describe('startOpencodeSession with OpenCode 1.x events', () => {
       path: { id: 'ses-1', permissionID: 'per-1' },
       body: { response: 'once' },
     })
+    await handle.dispose()
+  })
+
+  // A subagent runs in a child session, and OpenCode waits for the answer to
+  // its request with no time limit.
+  it.each(['session.created', 'session.updated'])(
+    'answers a request of a subagent that %s shows',
+    async (type) => {
+      const fake = fakeClient()
+      const seen: Array<string> = []
+      const handle = await start(fake, seen)
+      const session = (id: string, parentID?: string) =>
+        fake.push({
+          type,
+          properties: { sessionID: id, info: { id, parentID } },
+        })
+      const ask = (id: string, sessionID: string) =>
+        fake.push({
+          type: 'permission.asked',
+          properties: {
+            id,
+            sessionID,
+            permission: 'external_directory',
+            patterns: ['/etc/*'],
+          },
+        })
+
+      session('ses-child', 'ses-1')
+      session('ses-grandchild', 'ses-child')
+      session('ses-other')
+      session('ses-other-child', 'ses-other')
+      ask('per-other', 'ses-other')
+      ask('per-other-child', 'ses-other-child')
+      ask('per-child', 'ses-child')
+      ask('per-grandchild', 'ses-grandchild')
+
+      await vi.waitFor(() => expect(fake.replies).toHaveLength(2))
+      expect(fake.replies).toMatchObject([
+        { path: { id: 'ses-child', permissionID: 'per-child' } },
+        { path: { id: 'ses-grandchild', permissionID: 'per-grandchild' } },
+      ])
+
+      // The other events of a subagent stay out of the run.
+      fake.push({
+        type: 'session.idle',
+        properties: { sessionID: 'ses-child' },
+      })
+      fake.push({ type: 'session.idle', properties: { sessionID: 'ses-1' } })
+      await vi.waitFor(() => expect(seen).toContain('session.idle'))
+      expect(seen).toEqual(['session.idle'])
+      await handle.dispose()
+    },
+  )
+
+  it('creates a session that cannot ask the person a question', async () => {
+    const fake = fakeClient()
+    const handle = await start(fake, [])
+
+    expect(fake.created).toMatchObject([
+      {
+        body: {
+          permission: expect.arrayContaining([
+            { permission: 'question', pattern: '*', action: 'deny' },
+          ]),
+        },
+      },
+    ])
     await handle.dispose()
   })
 

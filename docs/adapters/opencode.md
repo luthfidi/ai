@@ -174,6 +174,10 @@ OpenCode asks for permission before it edits files or runs commands. A headless 
 
 To write your own rules, for example to allow only some commands, pass `onPermissionRequest`. It replaces the default policy.
 
+The same rules answer the requests of the subagents that OpenCode starts with its `task` tool.
+
+The `question` tool of OpenCode is off in the sessions that the adapter creates, because no person can answer it. The agent asks its question in the text of its answer, and the user replies in the next turn.
+
 ## Resume a session
 
 OpenCode keeps its working context between turns: the files it read, the commands it ran, and what it found. The adapter sends the session id of each new run as a custom event named `opencode.session-id`. Send it back in `modelOptions.sessionId` to continue the session.

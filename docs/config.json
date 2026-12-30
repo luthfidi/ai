@@ -2138,7 +2138,7 @@
           "label": "OpenCode",
           "to": "adapters/opencode",
           "addedAt": "2026-06-12",
-          "updatedAt": "2026-10-22"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Grok Build",
