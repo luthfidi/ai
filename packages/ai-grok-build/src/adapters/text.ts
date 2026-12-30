@@ -36,6 +36,7 @@ import { buildPrompt } from '../messages/prompt'
 import { formatAcpRequestError, resolveGrokSessionAuthMethod } from '../auth'
 import type { GrokBuildAuthMode } from '../auth'
 import { createGrokAcpNotificationHandler } from '../process/grok-acp-notifications'
+import { unwrapBridgedTool } from '../process/grok-bridged-tools'
 import { grokAuthLaunch, openGrokAcpConnection } from '../process/acp'
 import { grokAuthFile } from '../login'
 import { resolveGrokExecutable } from '../process/resolve-executable'
@@ -470,8 +471,10 @@ export class GrokBuildTextAdapter<
         { provider: 'grok-build', model: this.model },
       )
 
-      const onAcpUpdate = (update: AcpSessionUpdate) =>
-        queue.push({ kind: 'update', update })
+      const onAcpUpdate = (raw: AcpSessionUpdate) => {
+        const update = unwrapBridgedTool(raw)
+        if (update !== undefined) queue.push({ kind: 'update', update })
+      }
       handle = await startAcpSession({
         transport: connection.transport,
         cwd: harnessCwd,
