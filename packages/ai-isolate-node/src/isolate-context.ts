@@ -49,6 +49,14 @@ export class NodeIsolateContext implements IsolateContext {
     // script, so an abort ends this context.
     const onAbort = () => void this.dispose()
     signal?.addEventListener('abort', onAbort, { once: true })
+    // A timeout does the same. The `timeout` of `script.run` counts only the
+    // time that the code runs, so it does not stop a program that waits for a
+    // tool or a promise.
+    let timedOut = false
+    const timer = setTimeout(() => {
+      timedOut = true
+      void this.dispose()
+    }, this.timeout)
     try {
       // Wrap user code in async IIFE
       const wrappedCode = wrapCode(code)
@@ -56,11 +64,7 @@ export class NodeIsolateContext implements IsolateContext {
       // Compile the script
       const script = await this.isolate.compileScript(wrappedCode)
 
-      // Run with timeout
-      const result = await script.run(this.context, {
-        timeout: this.timeout,
-        promise: true,
-      })
+      const result = await script.run(this.context, { promise: true })
 
       // Parse result if it's a JSON string (from our serialization)
       let parsedResult: T
@@ -83,10 +87,13 @@ export class NodeIsolateContext implements IsolateContext {
       if (signal?.aborted) return aborted(signal, this.logs)
       return {
         success: false,
-        error: normalizeError(error),
+        error: timedOut
+          ? { name: 'TimeoutError', message: 'Code execution timed out' }
+          : normalizeError(error),
         logs: [...this.logs],
       }
     } finally {
+      clearTimeout(timer)
       signal?.removeEventListener('abort', onAbort)
     }
   }
@@ -94,8 +101,11 @@ export class NodeIsolateContext implements IsolateContext {
   dispose(): Promise<void> {
     if (!this.disposed) {
       this.disposed = true
-      this.context.release()
-      this.isolate.dispose()
+      // isolated-vm disposes an isolate that goes over the memory limit.
+      if (!this.isolate.isDisposed) {
+        this.context.release()
+        this.isolate.dispose()
+      }
     }
     return Promise.resolve()
   }

@@ -151,7 +151,33 @@ describe.skipIf(!addonAvailable)('createNodeIsolateDriver', () => {
       `)
 
       expect(result.success).toBe(false)
-      expect(result.error?.name).toBeDefined()
+      expect(result.error?.name).toBe('TimeoutError')
+    })
+
+    it.each([
+      ['waits for a tool', 'return await stuck()'],
+      ['waits for a promise', 'await new Promise(() => {})'],
+      ['spins after a tool', 'await quick(); while (true) {}'],
+    ])('stops a program that %s', async (_name, code) => {
+      const driver = createNodeIsolateDriver({ timeout: 100 })
+      const context = await driver.createContext({
+        bindings: {
+          stuck: makeBinding('stuck', () => new Promise(() => {})),
+          quick: makeBinding('quick', () => Promise.resolve('ok')),
+        },
+      })
+
+      const result = await context.execute(`console.log('start'); ${code}`)
+
+      expect(result).toMatchObject({
+        success: false,
+        error: { name: 'TimeoutError', message: 'Code execution timed out' },
+        logs: ['start'],
+      })
+      // The isolate is gone, as after an abort.
+      const next = await context.execute('return 1')
+      expect(next.error?.name).toBe('DisposedError')
+      await context.dispose()
     })
   })
 
@@ -234,6 +260,19 @@ describe.skipIf(!addonAvailable)('createNodeIsolateDriver', () => {
       expect(result.error?.name).toBe('DisposedError')
       expect(result.error?.message).toContain('disposed')
     })
+  })
+
+  it('disposes a context that went over the memory limit', async () => {
+    const driver = createNodeIsolateDriver({ memoryLimit: 16 })
+    const context = await driver.createContext({ bindings: {} })
+
+    const result = await context.execute(
+      'const a = []; while (true) a.push(new Array(1e5).fill(7))',
+    )
+
+    expect(result.success).toBe(false)
+    expect(result.error?.message).toContain('memory limit')
+    await context.dispose()
   })
 
   describe('memory isolation', () => {
