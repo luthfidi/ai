@@ -2144,7 +2144,7 @@
           "label": "Grok Build",
           "to": "adapters/grok-build",
           "addedAt": "2026-06-29",
-          "updatedAt": "2026-11-19"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "ACP-Compatible",

@@ -162,6 +162,7 @@ For a version of this setup that runs as a script and prints the diff, see the [
 - The tools of the agent stream back as `tool-call` parts with the results attached. Your code does not run them.
 - By default, the adapter talks to `grok` over the Agent Client Protocol (ACP).
 - When the run ends, the adapter sends a `file.changed` custom event with the `git diff` of the workspace.
+- No person can answer Grok Build during a turn. When the agent makes a plan first (Plan Mode), the adapter approves the plan, and the agent goes on with the work. When the agent asks the user a question, the adapter tells it to continue without an answer.
 
 To learn more about sandboxes, see [Sandboxes](../sandbox/overview).
 

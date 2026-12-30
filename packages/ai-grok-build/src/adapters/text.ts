@@ -36,6 +36,7 @@ import { buildPrompt } from '../messages/prompt'
 import { formatAcpRequestError, resolveGrokSessionAuthMethod } from '../auth'
 import type { GrokBuildAuthMode } from '../auth'
 import { createGrokAcpNotificationHandler } from '../process/grok-acp-notifications'
+import { answerGrokRequest } from '../process/grok-acp-requests'
 import { grokAuthLaunch, openGrokAcpConnection } from '../process/acp'
 import { grokAuthFile } from '../login'
 import { resolveGrokExecutable } from '../process/resolve-executable'
@@ -490,6 +491,7 @@ export class GrokBuildTextAdapter<
         }),
         onUpdate: onAcpUpdate,
         onExtNotification: createGrokAcpNotificationHandler(onAcpUpdate),
+        onExtRequest: answerGrokRequest,
         onPermissionRequest: (request) =>
           resolvePermission(request, mode, bridgedToolNames),
       })

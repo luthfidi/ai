@@ -1,5 +1,6 @@
 import {
   PROTOCOL_VERSION,
+  RequestError,
   client,
   ndJsonStream,
 } from '@agentclientprotocol/sdk/unstable'
@@ -59,6 +60,11 @@ export interface StartAcpSessionOptions {
    * Return without throwing — unknown vendor extensions must not tear down the session.
    */
   onExtNotification?: (method: string, params: Record<string, unknown>) => void
+  /**
+   * Harness-specific JSON-RPC requests (e.g. Grok `_x.ai/exit_plan_mode`).
+   * Return the result, or `undefined` for a method that you do not know.
+   */
+  onExtRequest?: (method: string, params: Record<string, unknown>) => unknown
 }
 
 function streamFromTransport(transport: AcpSessionTransport): {
@@ -105,6 +111,14 @@ export async function startAcpSession(
       .onRequest('session/request_permission', async ({ params }) => {
         const outcome = await options.onPermissionRequest(params)
         return { outcome }
+      })
+      .onRequest('*', async ({ method, params }) => {
+        const result = await options.onExtRequest?.(
+          method,
+          (params ?? {}) as Record<string, unknown>,
+        )
+        if (result === undefined) throw RequestError.methodNotFound(method)
+        return result
       })
       .onNotification('session/update', ({ params }) => {
         if (!replaying) {
