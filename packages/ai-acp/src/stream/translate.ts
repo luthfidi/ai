@@ -373,6 +373,9 @@ export async function* translateAcpStream(
       yield* closeText()
       yield* closeReasoning()
       yield* openToolCall(update)
+      // A harness can open a call by name, and send a second `tool_call` with
+      // the input.
+      if (hasRawInput(update)) yield* closeAwaitingToolCall(update)
       if (update.status === 'completed' || update.status === 'failed') {
         yield* resolveToolCall(update)
       }

@@ -323,6 +323,53 @@ describe('translateAcpStream', () => {
     },
   )
 
+  // Grok Build names a call early, and sends its `tool_call` with the input
+  // when the model is done.
+  it('takes the input from a second tool_call for the same call', async () => {
+    const chunks = await collect([
+      session,
+      {
+        kind: 'update',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'tc-twice',
+          title: 'list_dir',
+          kind: 'list_dir',
+          status: 'in_progress',
+        },
+      },
+      {
+        kind: 'update',
+        update: {
+          sessionUpdate: 'tool_call',
+          toolCallId: 'tc-twice',
+          title: 'list_dir',
+          rawInput: { target_directory: '.' },
+        },
+      },
+      {
+        kind: 'update',
+        update: {
+          sessionUpdate: 'tool_call_update',
+          toolCallId: 'tc-twice',
+          status: 'failed',
+          rawOutput: 'not found',
+        },
+      },
+      done,
+    ])
+    const toolChunks = chunks.filter((c) => c.type.startsWith('TOOL_CALL_'))
+    expect(toolChunks.map((c) => c.type)).toEqual([
+      'TOOL_CALL_START',
+      'TOOL_CALL_ARGS',
+      'TOOL_CALL_END',
+      'TOOL_CALL_RESULT',
+    ])
+    expect(toolChunks[1]).toMatchObject({
+      args: JSON.stringify({ title: 'list_dir', target_directory: '.' }),
+    })
+  })
+
   it('treats a null rawInput like an omitted one and keeps the call open', async () => {
     const chunks = await collect([
       session,
