@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createRequire } from 'node:module'
 import ivm from 'isolated-vm'
-import { NodeIsolateContext } from './isolate-context'
+import { NodeIsolateContext, untilAborted } from './isolate-context'
 import type {
   IsolateConfig,
   IsolateContext,
@@ -151,6 +151,8 @@ export function createNodeIsolateDriver(
       // Set up global reference
       await jail.set('global', jail.derefInto())
 
+      const end = new AbortController()
+
       // Set up console.log capture
       const logs: Array<string> = []
       await jail.set(
@@ -190,6 +192,10 @@ export function createNodeIsolateDriver(
         };
       `)
 
+      // After the context ends, a tool call never settles and does not call the
+      // host. So the code stops there, and the isolate can be disposed.
+      await context.eval('let __ended = false')
+
       // Inject each tool binding
       for (const [name, binding] of Object.entries(isolateConfig.bindings)) {
         // Create an async Reference that executes the tool
@@ -197,10 +203,15 @@ export function createNodeIsolateDriver(
         const toolRef = new ivm.Reference(
           async (argsJson: string): Promise<string> => {
             try {
+              end.signal.throwIfAborted()
               const args = JSON.parse(argsJson)
-              const result = await binding.execute(args)
+              const result = await untilAborted(
+                binding.execute(args),
+                end.signal,
+              )
               return JSON.stringify({ success: true, value: result })
             } catch (error) {
+              if (end.signal.aborted) return JSON.stringify({ ended: true })
               const errorMessage =
                 error instanceof Error ? error.message : String(error)
               return JSON.stringify({ success: false, error: errorMessage })
@@ -215,11 +226,16 @@ export function createNodeIsolateDriver(
         // Tool name is used directly (no prefix) to match how they appear in the system prompt
         await context.eval(`
           async function ${name}(input) {
+            if (__ended) return new Promise(() => {});
             const resultJson = await __${name}_ref.applySyncPromise(
               undefined,
               [JSON.stringify(input ?? {})]
             );
             const result = JSON.parse(resultJson);
+            if (result.ended) {
+              __ended = true;
+              return new Promise(() => {});
+            }
             if (!result.success) {
               throw new Error(result.error);
             }
@@ -228,7 +244,7 @@ export function createNodeIsolateDriver(
         `)
       }
 
-      return new NodeIsolateContext(isolate, context, logs, timeout)
+      return new NodeIsolateContext(isolate, context, logs, timeout, end)
     },
   }
 }

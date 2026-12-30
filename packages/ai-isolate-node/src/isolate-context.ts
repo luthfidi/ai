@@ -3,6 +3,24 @@ import { normalizeError } from './error-normalizer'
 import type ivm from 'isolated-vm'
 import type { ExecutionResult, IsolateContext } from '@tanstack/ai-isolate'
 
+/** Settles like `promise`, or rejects as soon as `signal` aborts. */
+export async function untilAborted<T>(
+  promise: Promise<T>,
+  signal: AbortSignal,
+): Promise<T> {
+  let onAbort = () => {}
+  const aborted = new Promise<never>((_resolve, reject) => {
+    onAbort = () => reject(new Error('The execution was stopped'))
+    if (signal.aborted) onAbort()
+    signal.addEventListener('abort', onAbort)
+  })
+  try {
+    return await Promise.race([promise, aborted])
+  } finally {
+    signal.removeEventListener('abort', onAbort)
+  }
+}
+
 /**
  * IsolateContext implementation using isolated-vm
  */
@@ -11,6 +29,8 @@ export class NodeIsolateContext implements IsolateContext {
   private readonly context: ivm.Context
   private readonly logs: Array<string>
   private readonly timeout: number
+  /** Aborts when this context ends, so the code gets no more tool results. */
+  private readonly end: AbortController
   private disposed = false
 
   constructor(
@@ -18,11 +38,13 @@ export class NodeIsolateContext implements IsolateContext {
     context: ivm.Context,
     logs: Array<string>,
     timeout: number,
+    end: AbortController,
   ) {
     this.isolate = isolate
     this.context = context
     this.logs = logs
     this.timeout = timeout
+    this.end = end
   }
 
   async execute<T = unknown>(
@@ -45,8 +67,7 @@ export class NodeIsolateContext implements IsolateContext {
     // Clear previous logs
     this.logs.length = 0
 
-    // isolated-vm takes no signal. Disposing the isolate stops a running
-    // script, so an abort ends this context.
+    // isolated-vm takes no signal, so an abort ends this context.
     const onAbort = () => void this.dispose()
     signal?.addEventListener('abort', onAbort, { once: true })
     // A timeout does the same. The `timeout` of `script.run` counts only the
@@ -58,13 +79,7 @@ export class NodeIsolateContext implements IsolateContext {
       void this.dispose()
     }, this.timeout)
     try {
-      // Wrap user code in async IIFE
-      const wrappedCode = wrapCode(code)
-
-      // Compile the script
-      const script = await this.isolate.compileScript(wrappedCode)
-
-      const result = await script.run(this.context, { promise: true })
+      const result = await untilAborted(this.run(code), this.end.signal)
 
       // Parse result if it's a JSON string (from our serialization)
       let parsedResult: T
@@ -98,16 +113,46 @@ export class NodeIsolateContext implements IsolateContext {
     }
   }
 
+  private async run(code: string): Promise<unknown> {
+    // Wrap user code in async IIFE
+    const wrappedCode = wrapCode(code)
+
+    // Compile the script
+    const script = await this.isolate.compileScript(wrappedCode)
+    if (this.disposed) return undefined
+
+    // This timeout counts only the time that the code runs. It ends an endless
+    // loop, also after `dispose`. It is longer than the timer in `execute`, so
+    // that one reports the timeout.
+    return script.run(this.context, {
+      timeout: this.timeout + 100,
+      promise: true,
+    })
+  }
+
   dispose(): Promise<void> {
     if (!this.disposed) {
       this.disposed = true
-      // isolated-vm disposes an isolate that goes over the memory limit.
-      if (!this.isolate.isDisposed) {
-        this.context.release()
-        this.isolate.dispose()
-      }
+      this.end.abort()
+      void this.release()
     }
     return Promise.resolve()
+  }
+
+  /**
+   * isolated-vm can crash or hang the process when an isolate is disposed
+   * while its code calls a tool. So this first waits until no code runs.
+   */
+  private async release(): Promise<void> {
+    try {
+      await this.context.eval('0')
+    } catch {
+      // isolated-vm disposes an isolate that goes over the memory limit.
+    }
+    if (!this.isolate.isDisposed) {
+      this.context.release()
+      this.isolate.dispose()
+    }
   }
 }
 

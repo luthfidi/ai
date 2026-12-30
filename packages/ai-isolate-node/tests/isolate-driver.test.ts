@@ -310,6 +310,27 @@ describe.skipIf(!addonAvailable)('execute abort signal', () => {
     expect(result.error?.name).toBe('AbortError')
   })
 
+  it.each([
+    ['waits for a tool', 'await stuck()'],
+    ['calls tools in a loop', 'while (true) { try { await tick() } catch {} }'],
+  ])('stops a program that %s, and its tool calls', async (_name, code) => {
+    let calls = 0
+    const context = await createNodeIsolateDriver().createContext({
+      bindings: {
+        stuck: makeBinding('stuck', () => new Promise(() => {})),
+        tick: makeBinding('tick', async () => ++calls),
+      },
+    })
+    const result = await context.execute(code, {
+      signal: AbortSignal.timeout(50),
+    })
+    expect(result.error?.name).toBe('AbortError')
+
+    const callsAtAbort = calls
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(calls).toBe(callsAtAbort)
+  })
+
   it('returns at once when the signal is already aborted', async () => {
     const driver = createNodeIsolateDriver()
     const context = await driver.createContext({ bindings: {} })
