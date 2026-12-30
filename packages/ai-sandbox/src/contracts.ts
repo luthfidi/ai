@@ -166,6 +166,8 @@ export type SandboxFsStat =
  * (`createExecBackedGit`) stops the git command when the signal aborts. A
  * native git can ignore the signal: Daytona's git API takes no signal, so its
  * git command runs to the end.
+ *
+ * Each call rejects when git fails.
  */
 export interface SandboxGit {
   clone: (input: {

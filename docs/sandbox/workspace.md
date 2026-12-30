@@ -97,6 +97,8 @@ defineWorkspace({ source: githubRepo({ repo: 'owner/app', depth: 10 }) })
 defineWorkspace({ source: githubRepo({ repo: 'owner/app', depth: 'full' }) })
 ```
 
+If the clone fails, for example because of a wrong token or an image without `git`, the run fails with the error of git and the new sandbox is destroyed.
+
 ## Package manager
 
 `packageManager` is `'npm'`, `'pnpm'`, `'yarn'`, `'bun'`, or `'auto'`. The default `'auto'` reads the lockfile after the source lands. To pin the choice, set a value.

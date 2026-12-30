@@ -18,7 +18,7 @@
  * runs shell commands), so we mitigate flag smuggling with `--` + validation
  * rather than an argv array.
  */
-import type { SandboxGit, SandboxProcess } from './contracts'
+import type { ProcessOptions, SandboxGit, SandboxProcess } from './contracts'
 
 /** POSIX single-quote escape: wrap in '…' and escape embedded quotes. */
 function q(value: string): string {
@@ -48,6 +48,26 @@ export function createExecBackedGit(
     const d = dir ?? defaultRoot
     assertNoLeadingDash(d, 'dir')
     return q(d)
+  }
+
+  /**
+   * Run a git command, and reject when it fails. `exec` resolves on a non-zero
+   * exit, so an unchecked clone or push would look like a success.
+   */
+  const run = async (
+    name: string,
+    command: string,
+    options?: ProcessOptions,
+  ): Promise<string> => {
+    const { exitCode, stdout, stderr } = await process.exec(command, options)
+    if (exitCode !== 0) {
+      // Some providers merge stderr into stdout.
+      const output = (stderr.trim() || stdout.trim()).slice(-1500)
+      throw new Error(
+        `git ${name} failed (exit ${exitCode})${output ? `: ${output}` : ''}`,
+      )
+    }
+    return stdout
   }
 
   return {
@@ -83,7 +103,8 @@ export function createExecBackedGit(
       }
 
       if (auth?.token) {
-        await process.exec(
+        await run(
+          'clone',
           `git -c credential.helper=${q(CREDENTIAL_HELPER)} clone ${refArg}${depthArg}-- ${q(url)} ${q(target)}`,
           {
             // Token lives only in the child env, never in argv.
@@ -98,30 +119,31 @@ export function createExecBackedGit(
         return
       }
 
-      await process.exec(
+      await run(
+        'clone',
         `git clone ${refArg}${depthArg}-- ${q(url)} ${q(target)}`,
         signal && { signal },
       )
     },
     status: async (dir) =>
-      (await process.exec(`git -C ${at(dir)} status --porcelain`)).stdout,
+      run('status', `git -C ${at(dir)} status --porcelain`),
     add: async (paths, dir) => {
       paths.forEach((p, i) => assertNoLeadingDash(p, `path[${i}]`))
-      await process.exec(`git -C ${at(dir)} add -- ${paths.map(q).join(' ')}`)
+      await run('add', `git -C ${at(dir)} add -- ${paths.map(q).join(' ')}`)
     },
     commit: async (message, dir) => {
-      await process.exec(`git -C ${at(dir)} commit -m ${q(message)}`)
+      await run('commit', `git -C ${at(dir)} commit -m ${q(message)}`)
     },
     push: async (dir, options) => {
-      await process.exec(`git -C ${at(dir)} push`, signalOnly(options))
+      await run('push', `git -C ${at(dir)} push`, signalOnly(options))
     },
     pull: async (dir, options) => {
-      await process.exec(`git -C ${at(dir)} pull`, signalOnly(options))
+      await run('pull', `git -C ${at(dir)} pull`, signalOnly(options))
     },
     branch: async (dir) =>
       (
-        await process.exec(`git -C ${at(dir)} rev-parse --abbrev-ref HEAD`)
-      ).stdout.trim(),
+        await run('rev-parse', `git -C ${at(dir)} rev-parse --abbrev-ref HEAD`)
+      ).trim(),
   }
 }
 

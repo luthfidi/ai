@@ -100,10 +100,10 @@ export async function bootstrapWorkspace(
       const url = skill.repo.startsWith('http')
         ? skill.repo
         : `https://github.com/${skill.repo}.git`
-      const dir = resolveHarnessCwd(
-        handle,
-        skill.into ?? resolveGitSkillDir(root, skill),
-      )
+      const into = skill.into ?? resolveGitSkillDir(root, skill)
+      // Like the source: `create()` can return a sandbox that has the clone.
+      if (await handle.fs.exists(`${into}/.git`, options)) continue
+      const dir = resolveHarnessCwd(handle, into)
       const auth =
         skill.secret !== undefined && workspace.secrets !== undefined
           ? { token: resolveSecret(workspace.secrets, skill.secret) }

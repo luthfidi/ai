@@ -164,3 +164,47 @@ describe('createExecBackedGit signal', () => {
     expect(calls.map((c) => c.options)).toEqual([undefined, undefined])
   })
 })
+
+// `exec` resolves on a non-zero exit, so each call must check the exit code.
+describe('createExecBackedGit failures', () => {
+  function failingProcess(result: Partial<ExecResult>): SandboxProcess {
+    return {
+      exec: (command) =>
+        Promise.resolve(
+          command.startsWith('mkdir')
+            ? { stdout: '', stderr: '', exitCode: 0 }
+            : { stdout: '', stderr: '', exitCode: 128, ...result },
+        ),
+      spawn: () => Promise.reject(new Error('unused')),
+    }
+  }
+
+  it('rejects when a git command exits with a non-zero code', async () => {
+    const git = createExecBackedGit(
+      failingProcess({ stderr: 'fatal: it broke\n' }),
+      '/workspace',
+    )
+    const url = 'https://github.com/me/app'
+    const auth = { token: 't' }
+    await expect(git.clone({ url })).rejects.toThrow(
+      'git clone failed (exit 128): fatal: it broke',
+    )
+    await expect(git.clone({ url, auth })).rejects.toThrow('git clone failed')
+    await expect(git.push()).rejects.toThrow('git push failed')
+    await expect(git.pull()).rejects.toThrow('git pull failed')
+    await expect(git.add(['a.ts'])).rejects.toThrow('git add failed')
+    await expect(git.commit('m')).rejects.toThrow('git commit failed')
+    await expect(git.status()).rejects.toThrow('git status failed')
+    await expect(git.branch()).rejects.toThrow('git rev-parse failed')
+  })
+
+  it('uses stdout when the provider merges stderr into it', async () => {
+    const git = createExecBackedGit(
+      failingProcess({ stdout: 'sh: git: not found', exitCode: 127 }),
+      '/workspace',
+    )
+    await expect(git.push()).rejects.toThrow(
+      'git push failed (exit 127): sh: git: not found',
+    )
+  })
+})

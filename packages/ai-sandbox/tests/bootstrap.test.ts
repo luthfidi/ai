@@ -365,15 +365,18 @@ interface WriteCall {
 
 /**
  * Build a fake handle that:
- * - Reports the source repo as already cloned (`fs.exists` → true for `/.git`).
+ * - Reports the source repo as already cloned (`fs.exists` → true for `/workspace/.git`).
  * - Records git.clone and fs.write calls.
  * - exec always resolves with exit 0 (symlinks succeed).
  * - No persistent shell needed: workspace has no `setup`.
  */
-function makeProvisioningHandle(identity?: {
-  provider?: string
-  workspaceRoot?: string
-}): {
+function makeProvisioningHandle(
+  identity?: {
+    provider?: string
+    workspaceRoot?: string
+  },
+  existing: Array<string> = ['/workspace/.git'],
+): {
   handle: SandboxHandle
   cloneCalls: Array<CloneCall>
   writeCalls: Array<WriteCall>
@@ -414,7 +417,7 @@ function makeProvisioningHandle(identity?: {
       remove: () => Promise.resolve(),
       rename: () => Promise.resolve(),
       // Source is already cloned; skill dirs are not yet present.
-      exists: (path) => Promise.resolve(path.endsWith('/.git')),
+      exists: (path) => Promise.resolve(existing.includes(path)),
     },
     git: {
       clone: (opts) => {
@@ -495,6 +498,24 @@ describe('bootstrapWorkspace gitSkill cloning', () => {
     await bootstrapWorkspace(handle, workspace)
 
     expect(cloneCalls[0]?.dir).toBe('/opt/myskill')
+  })
+
+  // A provider can return a live sandbox from `create()` (Cloudflare does, by
+  // id), and `git clone` fails on a folder that is not empty.
+  it('does not clone a skill that is already there', async () => {
+    const { handle, cloneCalls } = makeProvisioningHandle(undefined, [
+      '/workspace/.git',
+      '/workspace/.tanstack-skills/x/.git',
+    ])
+
+    await bootstrapWorkspace(handle, {
+      source: { type: 'git', url: 'https://github.com/me/app' },
+      skills: [gitSkill({ repo: 'me/x' }), gitSkill({ repo: 'me/y' })],
+    })
+
+    expect(cloneCalls.map((call) => call.url)).toEqual([
+      'https://github.com/me/y.git',
+    ])
   })
 
   it('passes a full HTTPS url through unchanged', async () => {
