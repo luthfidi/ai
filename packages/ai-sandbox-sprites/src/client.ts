@@ -161,6 +161,18 @@ export interface SpritesClientConfig {
   baseUrl?: string
 }
 
+/** A Sprites API answer that is not a success. */
+export class SpritesApiError extends Error {
+  override name = 'SpritesApiError'
+
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message)
+  }
+}
+
 export class SpritesClient implements SpritesClientLike {
   readonly baseUrl: string
   private readonly apiKey: string
@@ -738,10 +750,11 @@ export class SpritesClient implements SpritesClientLike {
     response: Response,
   ): Promise<never> {
     const body = await response.text().catch(() => '')
-    throw new Error(
+    throw new SpritesApiError(
       `Sprites API ${method} ${url} failed: ${response.status} ${response.statusText}${
         body ? ` — ${body}` : ''
       }`,
+      response.status,
     )
   }
 }

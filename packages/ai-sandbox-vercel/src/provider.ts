@@ -79,6 +79,14 @@ export function isDirAlreadyExistsError(error: unknown): boolean {
   return /exists/i.test(detail)
 }
 
+/** 404: no such sandbox. 410: its session or its snapshot is gone. */
+function isGone(error: unknown): boolean {
+  return (
+    error instanceof APIError &&
+    (error.response.status === 404 || error.response.status === 410)
+  )
+}
+
 class VercelProvider implements SandboxProvider {
   readonly name = 'vercel'
 
@@ -172,9 +180,11 @@ class VercelProvider implements SandboxProvider {
         workdir: this.workdir,
         ports: this.ports,
       })
-    } catch {
-      // Gone / not found / expired.
-      return null
+    } catch (error) {
+      // Auth and transport errors must surface so `ensure()` does not create a
+      // duplicate of a live sandbox.
+      if (isGone(error)) return null
+      throw error
     }
   }
 
@@ -186,8 +196,10 @@ class VercelProvider implements SandboxProvider {
         fetch: this.fetch,
       })
       await sandbox.stop()
-    } catch {
-      // Already stopped / gone.
+    } catch (error) {
+      // Already gone is success. Anything else must surface so the caller does
+      // not believe a still-running sandbox was stopped.
+      if (!isGone(error)) throw error
     }
   }
 }

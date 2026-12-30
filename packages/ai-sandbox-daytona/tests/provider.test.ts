@@ -6,20 +6,34 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Sandbox } from '@daytona/sdk'
 
-const { create, get, del, secretCreate, DaytonaConflictError } = vi.hoisted(
-  () => {
-    class DaytonaConflictError extends Error {
-      statusCode = 409
-    }
-    return {
-      create: vi.fn(),
-      get: vi.fn(),
-      del: vi.fn(),
-      secretCreate: vi.fn(),
-      DaytonaConflictError,
-    }
-  },
-)
+const {
+  create,
+  get,
+  del,
+  secretCreate,
+  DaytonaConflictError,
+  DaytonaGoneError,
+  DaytonaNotFoundError,
+} = vi.hoisted(() => {
+  class DaytonaConflictError extends Error {
+    statusCode = 409
+  }
+  class DaytonaGoneError extends Error {
+    statusCode = 410
+  }
+  class DaytonaNotFoundError extends Error {
+    statusCode = 404
+  }
+  return {
+    create: vi.fn(),
+    get: vi.fn(),
+    del: vi.fn(),
+    secretCreate: vi.fn(),
+    DaytonaConflictError,
+    DaytonaGoneError,
+    DaytonaNotFoundError,
+  }
+})
 
 vi.mock('@daytona/sdk', () => ({
   Daytona: class {
@@ -29,6 +43,8 @@ vi.mock('@daytona/sdk', () => ({
     secret = { create: secretCreate }
   },
   DaytonaConflictError,
+  DaytonaGoneError,
+  DaytonaNotFoundError,
 }))
 
 import { daytonaSandbox } from '../src/index'
@@ -156,11 +172,33 @@ describe('daytonaSandbox resume', () => {
     expect(start).not.toHaveBeenCalled()
   })
 
-  it('returns null when the sandbox is gone', async () => {
-    get.mockRejectedValue(new Error('not found'))
+  it.each([
+    new DaytonaNotFoundError('not found'),
+    new DaytonaGoneError('gone'),
+  ])('returns null when the sandbox is gone ($statusCode)', async (error) => {
+    get.mockRejectedValue(error)
     const provider = daytonaSandbox({ apiKey: 'test-key' })
 
     await expect(provider.resume({ id: 'missing' })).resolves.toBeNull()
+  })
+
+  it('rejects when the lookup fails', async () => {
+    const error = new Error('connect ETIMEDOUT')
+    get.mockRejectedValue(error)
+    const provider = daytonaSandbox({ apiKey: 'test-key' })
+
+    await expect(provider.resume({ id: 'sbx-live' })).rejects.toBe(error)
+  })
+
+  it('rejects when a stopped sandbox does not start', async () => {
+    const error = new Error('no available runners')
+    const start = vi.fn(() => Promise.reject(error))
+    get.mockResolvedValue(
+      fakeRemoteSandbox('sbx-idle', { state: 'stopped', start }),
+    )
+    const provider = daytonaSandbox({ apiKey: 'test-key' })
+
+    await expect(provider.resume({ id: 'sbx-idle' })).rejects.toBe(error)
   })
 
   it('does not overlay secret plaintext after resume', async () => {
@@ -454,5 +492,23 @@ describe('daytonaSandbox abort', () => {
 
     await expect(provider.create({ signal: abort.signal })).rejects.toThrow()
     expect(del).toHaveBeenCalledWith(sandbox)
+  })
+})
+
+describe('daytonaSandbox destroy', () => {
+  it('resolves when the sandbox is already gone', async () => {
+    get.mockRejectedValue(new DaytonaNotFoundError('not found'))
+    const provider = daytonaSandbox({ apiKey: 'test-key' })
+
+    await expect(provider.destroy({ id: 'missing' })).resolves.toBeUndefined()
+  })
+
+  it('rejects when the delete fails, because the sandbox still runs', async () => {
+    const error = new Error('502 Bad Gateway')
+    get.mockResolvedValue(fakeRemoteSandbox('sbx-live'))
+    del.mockRejectedValue(error)
+    const provider = daytonaSandbox({ apiKey: 'test-key' })
+
+    await expect(provider.destroy({ id: 'sbx-live' })).rejects.toBe(error)
   })
 })

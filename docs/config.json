@@ -1598,7 +1598,7 @@
           "label": "Lifecycle & Snapshots",
           "to": "sandbox/lifecycle",
           "addedAt": "2026-06-29",
-          "updatedAt": "2026-10-22"
+          "updatedAt": "2026-12-30"
         },
         {
           "label": "Portable Snapshots",

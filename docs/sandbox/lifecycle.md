@@ -55,6 +55,8 @@ When a run needs a sandbox, `withSandbox` tries these in order:
 
 Each step falls through to the next only when it is not available. A warm thread starts almost at once. A cold one does the full bootstrap.
 
+A sandbox that the provider no longer has is not available. A failed lookup is different: with a network error or a wrong API key, the run fails and the sandbox stays recorded. The next run can then resume it, and you do not pay for a second one.
+
 Providers without snapshot support (for example `localProcessSandbox`) skip the snapshot step with no error. Providers without a durable disk or snapshots create and bootstrap again on every run. See [Providers (Advanced)](./providers-advanced) for what each provider supports.
 
 > [!NOTE]

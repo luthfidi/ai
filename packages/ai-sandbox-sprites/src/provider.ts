@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { SpritesClient } from './client'
+import { SpritesApiError, SpritesClient } from './client'
 import { SPRITES_CAPS, SPRITE_DEFAULT_HTTP_PORT, SpritesHandle } from './handle'
 import type { SpriteUrlAuth } from './client'
 import type {
@@ -130,9 +130,11 @@ class SpritesProvider implements SandboxProvider {
     try {
       const sprite = await this.client.getSprite(input.id, input.signal)
       return this.handle(sprite)
-    } catch {
-      // Gone / not found.
-      return null
+    } catch (error) {
+      // Auth and transport errors must surface so `ensure()` does not create a
+      // duplicate of a live Sprite.
+      if (error instanceof SpritesApiError && error.status === 404) return null
+      throw error
     }
   }
 

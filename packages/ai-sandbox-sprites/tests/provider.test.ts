@@ -140,4 +140,18 @@ describe('spritesSandbox provider', () => {
     const provider = spritesSandbox({ apiKey: 'k', apiUrl: 'https://api.test' })
     expect(await provider.resume({ id: 'missing' })).toBeNull()
   })
+
+  it.each([401, 503])(
+    'resume() rejects when the lookup fails with %i',
+    async (getStatus) => {
+      installFetch({ getStatus })
+      const provider = spritesSandbox({
+        apiKey: 'k',
+        apiUrl: 'https://api.test',
+      })
+      await expect(provider.resume({ id: 'tanstack-ai-abc' })).rejects.toThrow(
+        String(getStatus),
+      )
+    },
+  )
 })

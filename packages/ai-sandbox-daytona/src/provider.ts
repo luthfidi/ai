@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto'
-import { Daytona, DaytonaConflictError } from '@daytona/sdk'
+import {
+  Daytona,
+  DaytonaConflictError,
+  DaytonaGoneError,
+  DaytonaNotFoundError,
+} from '@daytona/sdk'
 import { DAYTONA_CAPS, DaytonaHandle } from './handle'
 import type {
   CreateSandboxFromSnapshotParams,
@@ -65,6 +70,12 @@ function daytonaOrgSecretName(envKey: string, value: string): string {
 
 function isConflictError(error: unknown): boolean {
   return error instanceof DaytonaConflictError
+}
+
+function isGone(error: unknown): boolean {
+  return (
+    error instanceof DaytonaNotFoundError || error instanceof DaytonaGoneError
+  )
 }
 
 class DaytonaProvider implements SandboxProvider {
@@ -205,9 +216,11 @@ class DaytonaProvider implements SandboxProvider {
         workdir: this.workdir,
         applyEnvSet: false,
       })
-    } catch {
-      // Gone / not found.
-      return null
+    } catch (error) {
+      // Auth and transport errors must surface so `ensure()` does not create a
+      // duplicate of a live sandbox.
+      if (isGone(error)) return null
+      throw error
     }
   }
 
@@ -215,8 +228,10 @@ class DaytonaProvider implements SandboxProvider {
     try {
       const sandbox = await this.daytona.get(input.id)
       await this.daytona.delete(sandbox)
-    } catch {
-      // Already deleted / gone.
+    } catch (error) {
+      // Already gone is success. Anything else must surface so the caller does
+      // not believe a still-running sandbox was deleted.
+      if (!isGone(error)) throw error
     }
   }
 }
