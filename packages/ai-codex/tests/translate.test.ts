@@ -432,6 +432,75 @@ describe('translateThreadEvents', () => {
     })
   })
 
+  // Codex reports each stream retry as an `error` event, and the turn goes on.
+  it('keeps the run going after an error event that Codex recovers from', async () => {
+    const chunks = await collect([
+      started,
+      {
+        type: 'item.started',
+        item: {
+          id: 'cmd-9',
+          type: 'command_execution',
+          command: 'x',
+          status: 'in_progress',
+        },
+      },
+      { type: 'error', message: 'Reconnecting... 2/5 (stream disconnected)' },
+      {
+        type: 'item.completed',
+        item: {
+          id: 'cmd-9',
+          type: 'command_execution',
+          command: 'x',
+          aggregated_output: 'done',
+          exit_code: 0,
+          status: 'completed',
+        },
+      },
+      {
+        type: 'item.completed',
+        item: { id: 'msg-9', type: 'agent_message', text: 'hello' },
+      },
+      completedTurn,
+    ])
+    const types = chunks.map((c) => c.type)
+    expect(types).not.toContain('RUN_ERROR')
+    expect(types.filter((type) => type === 'TOOL_CALL_RESULT')).toHaveLength(1)
+    expect(textDeltas(chunks)).toBe('hello')
+    expect(chunks.at(-1)).toMatchObject({ type: 'RUN_FINISHED' })
+  })
+
+  it('reports a failed turn once when an error event comes before it', async () => {
+    const chunks = await collect([
+      started,
+      { type: 'error', message: 'Reconnecting... 5/5' },
+      { type: 'error', message: 'backend failed' },
+      { type: 'turn.failed', error: { message: 'backend failed' } },
+    ])
+    expect(chunks.filter((c) => c.type === 'RUN_ERROR')).toEqual([
+      expect.objectContaining({ message: 'backend failed' }),
+    ])
+  })
+
+  it('reports the last error event when the process ends without a turn result', async () => {
+    async function* failing(): AsyncIterable<CodexThreadEvent> {
+      yield started
+      yield { type: 'error', message: 'unexpected status 401 Unauthorized' }
+      throw new Error('Agent process exited with code 1')
+    }
+
+    const chunks: Array<AdapterYieldChunk> = []
+    await expect(async () => {
+      for await (const chunk of translateThreadEvents(failing(), makeCtx())) {
+        chunks.push(chunk)
+      }
+    }).rejects.toThrow('Agent process exited with code 1')
+    expect(chunks.at(-1)).toMatchObject({
+      type: 'RUN_ERROR',
+      message: 'unexpected status 401 Unauthorized',
+    })
+  })
+
   it('synthesizes results then rethrows when the source stream throws', async () => {
     async function* failing(): AsyncIterable<CodexThreadEvent> {
       yield started

@@ -182,6 +182,12 @@ export async function* translateThreadEvents(
   let runStarted = false
   /** Tool calls started but with no result yet. */
   const unresolvedToolCalls = new Set<string>()
+  /**
+   * Message of an `error` event with no event after it. Codex also sends
+   * `error` for each stream retry ("Reconnecting... 2/5") and goes on with the
+   * turn, so an `error` fails the run only when it is the last event.
+   */
+  let lastError: string | undefined
   /** Item ids that already emitted TOOL_CALL_START/ARGS/END. */
   const openedToolItems = new Set<string>()
 
@@ -210,6 +216,17 @@ export async function* translateThreadEvents(
       }
     }
     unresolvedToolCalls.clear()
+  }
+
+  function* failRun(message: string): Generator<AdapterYieldChunk> {
+    yield* synthesizeUnresolvedResults()
+    yield {
+      type: EventType.RUN_ERROR,
+      model,
+      timestamp: now(),
+      message,
+      error: { message },
+    }
   }
 
   function* openToolCall(item: CodexToolItem): Generator<AdapterYieldChunk> {
@@ -406,6 +423,7 @@ export async function* translateThreadEvents(
   try {
     for await (const event of events) {
       ctx.onThreadEvent?.(event)
+      lastError = event.type === 'error' ? event.message : undefined
 
       if (event.type === 'thread.started') {
         yield* startRun()
@@ -447,30 +465,21 @@ export async function* translateThreadEvents(
           finishReason: 'stop',
           ...(usage !== undefined && { usage }),
         }
-      } else if (event.type === 'turn.failed' || event.type === 'error') {
-        yield* synthesizeUnresolvedResults()
-        const message =
-          event.type === 'turn.failed'
-            ? (event.error?.message ?? 'Codex turn failed')
-            : event.message
-        yield {
-          type: EventType.RUN_ERROR,
-          model,
-          timestamp: now(),
-          message,
-          error: { message },
-        }
+      } else if (event.type === 'turn.failed') {
+        yield* failRun(event.error?.message ?? 'Codex turn failed')
       }
       // turn.started carries no chunk-stream state. item.updated for tools
       // (streaming command output, todo ticks) is dropped on purpose.
     }
-    yield* emitStructuredFromLast()
+    if (lastError !== undefined) yield* failRun(lastError)
+    else yield* emitStructuredFromLast()
   } catch (error) {
     // The run is dying (abort or SDK failure). Pair any started tool calls
     // with a synthetic result first so the next request's pending-tool-call
     // scan doesn't try to execute them, then let the adapter surface the
-    // error as RUN_ERROR.
+    // error as RUN_ERROR. An `error` event says more than the exit code.
     yield* synthesizeUnresolvedResults()
+    if (lastError !== undefined) yield* failRun(lastError)
     throw error
   }
 }

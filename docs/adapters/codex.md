@@ -426,6 +426,10 @@ The inner Codex sandbox does not work on Windows and on some Linux images. There
 
 Codex reports text as items that grow. The adapter streams each new piece of an item, so text can arrive in larger pieces than with an HTTP adapter. Tool activity, such as a command that starts or ends, streams live.
 
+### Connection retries
+
+Codex tries again by itself when it loses the connection to the model. The run waits and goes on. It ends with `RUN_ERROR` only when the turn fails.
+
 ### Limitations
 
 - **A sandbox is required.** Every call needs `withSandbox(...)`.
