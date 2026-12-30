@@ -159,6 +159,27 @@ describe('generateSnippetTypes', () => {
     expect(result).toContain('input: unknown')
   })
 
+  it('keeps the values of an enum or const, and the property descriptions', () => {
+    const result = generateSnippetTypes([
+      makeSnippet({
+        inputSchema: {
+          type: 'object',
+          properties: {
+            sort: {
+              type: 'string',
+              enum: ['price', 'rating'],
+              description: 'Best first',
+            },
+          },
+          required: ['sort'],
+        },
+        outputSchema: { type: 'string', const: 'done' },
+      }),
+    ])
+    expect(result).toContain('/** Best first */\n  sort: "price" | "rating";')
+    expect(result).toContain('Promise<"done">')
+  })
+
   it('handles multiple snippets in order', () => {
     const snippets = [
       makeSnippet({
